@@ -45,6 +45,12 @@ html,body{margin:0;height:100%;background:#0d0f14;color:var(--ink);font:15px/1.4
 #hud .row{display:flex;justify-content:space-between;gap:8px}#hud .row span{opacity:.75;font-size:12px}
 #hud .hp{height:8px;margin:3px 0 2px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}#hud .hp i{display:block;height:100%;background:linear-gradient(#8af89a,#3cc05a)}
 #hud .hp.s{height:5px;margin-bottom:5px}#hud .num{font-size:11px;opacity:.7}#hud .pt{margin-top:6px;padding-top:6px;border-top:1px solid rgba(127,244,255,.18);font-size:12px}
+#floor{position:fixed;left:50%;top:24%;transform:translate(-50%,-12px);text-align:center;opacity:0;transition:opacity .6s,transform .6s;pointer-events:none;text-shadow:0 2px 0 #000,0 0 18px rgba(127,244,255,.55)}
+#floor.on{opacity:1;transform:translate(-50%,0)}#floor b{display:block;font:600 46px/1.1 "Yu Gothic","Meiryo","Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:.12em}#floor small{font-size:17px}
+#boss{position:fixed;left:50%;top:136px;transform:translateX(-50%);width:min(440px,80vw);padding:7px 12px 9px;border-radius:10px;background:rgba(14,8,6,.74);border:1px solid rgba(255,120,60,.45);display:none;pointer-events:none;font-size:13px}
+#boss span{float:right;font-weight:600}#boss .bb{height:10px;border-radius:3px;background:rgba(0,0,0,.6);margin-top:5px;overflow:hidden}#boss i{display:block;height:100%;width:100%}
+#bubble{position:fixed;transform:translate(-50%,-100%);max-width:240px;padding:7px 11px;border-radius:12px;background:#fbf6ea;color:#2a2018;font-size:14px;line-height:1.35;display:none;pointer-events:none;box-shadow:0 2px 0 rgba(0,0,0,.35);z-index:4}
+#bubble::after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-top-color:#fbf6ea;border-bottom:0}
 @media(max-width:1100px){#hud{top:auto;bottom:150px;width:150px}}@media(pointer:coarse){#hud{display:none}}
 </style>
 <div id="stage"></div>
@@ -64,13 +70,16 @@ html,body{margin:0;height:100%;background:#0d0f14;color:var(--ink);font:15px/1.4
 </div>
 <div id="hud"><div class="row"><b>Gezgin</b><span>Lv.7</span></div><div class="hp"><i style="width:100%"></i></div><div class="num">HP 1840 / 1840</div>
   <div class="pt"><div class="row"><b>Kaito</b><span>Lv.14</span></div><div class="hp s"><i style="width:92%"></i></div><div class="row"><b>Mira</b><span>Lv.13</span></div><div class="hp s"><i style="width:78%"></i></div></div></div>
+<div id="floor"><b></b><small></small></div>
+<div id="boss"><b>溶岩の巨人 · Lav Devi</b><span></span><div class="bb"><i></i></div></div>
+<div id="bubble"></div>
 <div id="mapBox"><canvas id="map" width="180" height="180"></canvas><div id="where">Zindan köyü</div></div>
 <div id="hint">Bir yere tıkla, oraya yürü · Sürükle: etrafına bak</div>
 <div id="joy" aria-hidden="true"><div id="knob"></div></div>
 <div id="help" role="dialog" aria-label="Kontroller"><h2>Nasıl gezilir?</h2>
 <ul><li><b>Tıkla</b> (ya da dokun): oraya yürür. Uzaksa koşar.</li><li><b>Sürükle</b>: etrafına bak.</li>
 <li><b>W A S D</b> veya <b>oklar</b>: yürü · <b>Shift</b>: koş · <b>Q / E</b>: dön</li><li>Telefonda: sol alttaki <b>joystick</b> ile yürü, ekranı sürükleyerek bak.</li>
-<li><b>Işınlan</b> menüsü: uzak bölgelere anında git.</li></ul><button id="helpOk">Anladım</button></div>
+<li><b>Işınlan</b> menüsü: uzak bölgelere anında git.</li><li>Birine <b>tıkla</b>: seninle konuşur.</li><li>Labirentin sonundaki <b>mor portal</b> seni boss katına götürür.</li></ul><button id="helpOk">Anladım</button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -982,6 +991,7 @@ PLACES.splice(2,0,['Yeraltı zindanı',UG.x0+5*UG.T+2,UG.z0+5*UG.T+2.2,faceTo(6.
 PLACES.splice(1,0,['Şövalye tapınağı',-3.2,-29,0,.08,1]);
 
 /* ---------- the crowd: guilds, adventurers, parties ---------- */
+let HALL=null;
 const pick=a=>a[rnd()*a.length|0];
 const JPF='"Yu Gothic","Meiryo","Hiragino Sans","Noto Sans JP","MS Gothic",sans-serif';
 const GUILDS=[
@@ -1042,7 +1052,7 @@ const FORM=[[0,0],[1,-.8],[1,.8],[2,-.8],[2,.8]];
 function party(path,n,o={}){const G=o.g===undefined?(rnd()<.75?pick(GUILDS):null):o.g,sp=o.sp||R(1,1.25),d0=o.d??R(0,400);
   for(let i=0;i<n;i++){const[row,lat]=FORM[i];npc(adv(i?pick(['mage','healer','archer','rogue','dwarf','sword','lancer']):pick(['knight','sword','great','lancer']),G,{path,sp,d:d0-row*1.7,lat,party:true}))}}
 const outBack=r=>r.concat(r.slice(1,-1).reverse());
-const gy=(x,z)=>{let h=Hg(x,z);for(const b of BRIDGES)if(h<1.25&&Math.abs(x-b[0])<9.6&&Math.abs(z-b[1])<9.6)h=1.25;return h};
+const DECKS=[];const gy=(x,z)=>{let h=Hg(x,z);for(const f of DECKS){const v=f(x,z);if(v!=null&&v>h)h=v}for(const b of BRIDGES)if(h<1.25&&Math.abs(x-b[0])<9.6&&Math.abs(z-b[1])<9.6)h=1.25;return h};
 
 /* the guild plaza, south-west of the square */
 const GP=[-34,33];
@@ -1065,29 +1075,42 @@ const gate=(()=>{const[x,z]=GP,y=H(x,z),g=new THREE.Group();g.position.set(x,y,z
     const k=(t%7)/7,f=k<.12?Math.sin(k/.12*Math.PI):0;beam.material.opacity=f*.5;beam.scale.set(1-f*.3,1,1-f*.3);L.intensity=1+f*3;
     for(let i=0;i<N;i++){const d=pd[i],v=(d[2]+t*.18)%1;pp.set([x+Math.cos(d[0]+t*.5)*d[1],y+.7+v*5,z+Math.sin(d[0]+t*.5)*d[1]],i*3)}pg.attributes.position.needsUpdate=true});
   return{x,z}})();
-// the adventurers' guild hall, 冒険者ギルド
+// the adventurers' guild hall, 冒険者ギルド: you can walk in
 {const x=GP[0]-14,z=GP[1],y=H(x,z),g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=Math.PI/2;S.add(g);
-  const Wd=13,D=8,St=M(0xa8a490,rockT),Pl2=M(0xffffff,rep(plasterT,Wd/2.6,1.3));
-  box(Wd+.8,1.6,D+.8,St,0,-.2,0,g);box(Wd,3.4,D,M(0xffffff,rep(stoneT,4,1.2)),0,2.3,0,g);box(Wd+.6,3.2,D+.6,Pl2,0,5.6,0,g);
-  box(Wd+.9,.3,D+.9,M(0x5a3c22,woodT),0,4,0,g);
+  const Wd=13,D=8,St=M(0xa8a490,rockT),Pl2=M(0xffffff,rep(plasterT,Wd/2.6,1.3)),Sw=M(0xffffff,rep(stoneT,3,1.2)),FL=.2,WH=3.8,Wo=M(0xffffff,woodT);
+  const L2W=(lx,lz)=>[x+lz,z-lx];
+  box(Wd+.8,.75,D+.8,St,0,-.225,0,g).userData.noCol=1;walkMeshes.push(box(Wd-.8,.3,D-.8,M(0xffffff,rep(woodT,4,3)),0,FL-.15,0,g));
+  box(Wd,WH,.4,Sw,0,FL+WH/2,-D/2+.2,g);[-1,1].forEach(s=>box(.4,WH,D,Sw,s*(Wd/2-.2),FL+WH/2,0,g));
+  [-1,1].forEach(s=>box(Wd/2-1.3,WH,.4,Sw,s*(Wd/4+.65),FL+WH/2,D/2-.2,g));box(2.6,.9,.4,Sw,0,FL+WH-.45,D/2-.2,g);
+  box(Wd+.6,3.2,D+.6,Pl2,0,5.6,0,g);box(Wd+.9,.3,D+.9,M(0x5a3c22,woodT),0,4,0,g);
   prism(Wd+1.4,D+1.8,4,M(0xffffff,rep(tileT,4,2)),0,7.2,0,g);
-  // front gable over the door
-  // the door
-  box(2.6,3,.2,M(0xffffff,woodT),0,2.1,D/2+.05,g);{const a=put(new THREE.CylinderGeometry(1.3,1.3,.25,16,1,false,-Math.PI/2,Math.PI),M(0x7c806c,rockT),0,3.6,D/2+.1,g);a.rotation.x=Math.PI/2}
-  box(.1,2.6,.24,M(0x2a2a2e),0,2.1,D/2+.12,g);
-  [1,.7,.4].forEach((h,i)=>box(4.2+i*.8,.3,.7,St,0,.6-i*.3+.15-.3,D/2+.75+i*.6,g).userData.noCol=1);
-  signBoard('冒険者ギルド',220,4.6,0,4.75,D/2+1.48,g);
-  // windows, banners of the four guilds
-  [-5,-3.3,3.3,5].forEach(dx=>win(dx,2.6,D/2+.03,g,.8,1.2));
-  [-4,4].forEach(dx=>win(dx,5.8,D/2+.33,g,.9,1.1));
+  {const a=put(new THREE.CylinderGeometry(1.3,1.3,.25,16,1,false,-Math.PI/2,Math.PI),M(0x7c806c,rockT),0,FL+WH-.9,D/2+.1,g);a.rotation.x=Math.PI/2}
+  signBoard('冒険者ギルド',220,4.6,0,4.75,D/2+.48,g);
+  [-5,-3.3,3.3,5].forEach(dx=>win(dx,2.4,D/2+.03,g,.8,1.2));[-4,4].forEach(dx=>win(dx,5.8,D/2+.33,g,.9,1.1));
   GUILDS.forEach((G,i)=>{const dx=[-6,-2.6,2.6,6][i];box(.08,.08,.5,M(0x2a2a2e),dx,7,D/2+.45,g);guildBanner(G,dx,5.85,D/2+.66,0,1.2,2.4,g)});
-  // lanterns by the door
   [-1.9,1.9].forEach(dx=>{box(.32,.44,.32,M(0x2a2420),dx,3.3,D/2+.4,g);box(.22,.32,.34,glowM(0xffc060),dx,3.3,D/2+.4,g)});
   g.updateMatrixWorld();const lp=new THREE.Vector3(0,3.2,D/2+1.2).applyMatrix4(g.matrixWorld);const LL=new THREE.PointLight(0xffa850,.6,9,2);LL.position.copy(lp);S.add(LL);nightHooks.push(n=>LL.intensity=n?1.6:.6);
   box(.8,2.4,.8,M(0x6e7262,rockT),-4,9.2,-1.6,g);const sp=new THREE.Vector3(-4,10.5,-1.6).applyMatrix4(g.matrixWorld);smoke(sp.x,sp.y,sp.z,6);
-  // a tall tower at the corner with a big flag
-  box(3,12,3,St,Wd/2-1,6,-D/2+1.2,g);box(3.6,.4,3.6,M(0x8a8a7e,rockT),Wd/2-1,12.2,-D/2+1.2,g);put(new THREE.ConeGeometry(2.7,3.2,4),M(0xffffff,rep(slateT,2,2)),Wd/2-1,14,-D/2+1.2,g).rotation.y=.78;
-  cyl(.06,.06,4,M(0x3a3a40),Wd/2-1,17.4,-D/2+1.2,g,5);guildBanner(GUILDS[1],Wd/2-1,18.2,-D/2+1.9,Math.PI/2,1.4,1.0,g)}
+  box(3,8,3,St,Wd/2-1,8,-D/2+1.2,g);box(3.6,.4,3.6,M(0x8a8a7e,rockT),Wd/2-1,12.2,-D/2+1.2,g);put(new THREE.ConeGeometry(2.7,3.2,4),M(0xffffff,rep(slateT,2,2)),Wd/2-1,14,-D/2+1.2,g).rotation.y=.78;
+  cyl(.06,.06,4,M(0x3a3a40),Wd/2-1,17.4,-D/2+1.2,g,5);guildBanner(GUILDS[1],Wd/2-1,18.2,-D/2+1.9,Math.PI/2,1.4,1.0,g);
+  // inside: the reception counter, the quest wall, a war table, drinkers, a chandelier
+  box(3.8,1.1,.7,Wo,-3,FL+.55,-2.2,g);box(4,.1,.9,M(0xd8b048),-3,FL+1.12,-2.2,g);for(let k=0;k<4;k++)box(.3,.05,.4,M(0xefe4c8),-4.3+k*.8,FL+1.2,-2.2,g);
+  box(3.6,2.1,.1,M(0xffffff,rep(notesT,1.2,1)),3,FL+2,-3.55,g);{const sg=new THREE.Group();sg.position.set(3,FL+3.3,-3.5);g.add(sg);signBoard('クエスト',120,1.8,0,0,0,sg)}
+  const mapT=tex(64,64,(c,w,h)=>{c.fillStyle='#e8d8b0';c.fillRect(0,0,w,h);c.strokeStyle='#8a6a40';c.lineWidth=1;for(let i=0;i<6;i++){c.beginPath();c.moveTo(R(0,w),R(0,h));c.quadraticCurveTo(R(0,w),R(0,h),R(0,w),R(0,h));c.stroke()}
+    c.fillStyle='#6a9ac8';c.beginPath();c.arc(18,44,9,0,7);c.fill();c.fillStyle='#7a8a5a';for(let i=0;i<5;i++){c.beginPath();c.moveTo(36+i*5,20);c.lineTo(39+i*5,12);c.lineTo(42+i*5,20);c.fill()}
+    c.strokeStyle='#c83a2a';c.lineWidth=2;c.beginPath();c.moveTo(44,34);c.lineTo(50,40);c.moveTo(50,34);c.lineTo(44,40);c.stroke()});
+  const tx=2.4,tz=.9;cyl(1.5,1.5,.12,Wo,tx,FL+.95,tz,g,14);cyl(.25,.35,.85,Wo,tx,FL+.45,tz,g,8);{const m=put(new THREE.CircleGeometry(1.3,20),new THREE.MeshPhongMaterial({map:mapT,shininess:0}),tx,FL+1.02,tz,g);m.rotation.x=-Math.PI/2;m.castShadow=false}
+  [[-.8,.2,0xc83a2a],[.4,-.5,0x3a6ac8],[.7,.6,0xe8b030]].forEach(([a,b,c])=>box(.12,.25,.12,M(c),tx+a,FL+1.15,tz+b,g));
+  for(let i=0;i<5;i++){const a=i/5*6.283+.6,lx=tx+Math.sin(a)*2.15,lz=tz+Math.cos(a)*2.15;const[wx,wz]=L2W(lx,lz);const w=npc(adv(pick(['knight','mage','archer','healer','great']),GUILDS[1],{at:[wx,wz],face:Math.atan2(tx-lx,tz-lz)+Math.PI/2,y:y+FL,custom:i===0}));if(i===0){w.arms[1].rotation.x=-1.5}}
+  const t2=[-3.4,1.6];cyl(.85,.85,.1,Wo,t2[0],FL+.8,t2[1],g,10);cyl(.12,.16,.75,Wo,t2[0],FL+.38,t2[1],g,6);[-1.25,1.25].forEach(d=>box(.4,.45,1.6,Wo,t2[0]+d,FL+.22,t2[1],g).userData.noCol=1);
+  [[-1.25,-.35,-Math.PI/2],[1.25,.35,Math.PI/2],[-1.25,.45,-Math.PI/2]].forEach(([dx,dz,f])=>{const lx=t2[0]+dx,lz=t2[1]+dz,[wx,wz]=L2W(lx,lz);npc(adv(pick(CLASSES),pick(GUILDS),{at:[wx,wz],face:f+Math.PI/2+Math.PI,idle:true,sit:true,y:y+FL+.2}))});
+  {const[wx,wz]=L2W(-3,-2.95);npc(folk({at:[wx,wz],face:Math.PI/2,idle:true,y:y+FL,long:true,c:{skin:0xf0c09a,hair:0x3a2a1a,legs:0x3a3a5a,top:0x3a5a8a,belt:0xd8b048},tag:{name:'受付 Aya',col:'#ffd860',npc:true}}))}
+  {const[wx,wz]=L2W(-1,-1.2);npc(adv('sword',null,{at:[wx,wz],face:Math.PI/2+Math.PI,idle:true,y:y+FL}))}
+  const ch=pivot(g,0,FL+3.1,.2);put(new THREE.TorusGeometry(.9,.06,4,16),M(0x3a3a40),0,0,0,ch).rotation.x=Math.PI/2;box(.04,.7,.04,M(0x222),0,.35,0,ch);for(let i=0;i<6;i++){const a=i/6*6.283;ball(.08,glowM(0xffd070),Math.sin(a)*.9,.12,Math.cos(a)*.9,ch).castShadow=false}
+  {const c=new THREE.Vector3(0,FL+2.9,.2).applyMatrix4(g.matrixWorld);const L=new THREE.PointLight(0xffb060,1.6,14,2);L.position.copy(c);S.add(L)}
+  [-1,1].forEach(s=>{GUILDS.forEach((G,i)=>{if((i<2)!==(s<0))return;guildBanner(G,s*(Wd/2-.42),FL+2.4,(i%2?1.6:-1.6),s>0?-Math.PI/2:Math.PI/2,1,2,g)})});
+  for(let i=0;i<4;i++){const sw=box(.08,1.2,.12,M(0xb8bcc4),-5.9,FL+.8,2.4-i*.4,g);sw.rotation.x=.15;sw.userData.noCol=1}box(.3,.15,1.8,Wo,-5.95,FL+.15,1.8,g).userData.noCol=1;
+  INDOOR.push({x0:x-D/2+.5,x1:x+D/2-.5,z0:z-Wd/2+.5,z1:z+Wd/2-.5,f:()=>y+FL,name:'Lonca salonu'});HALL={x,z,y:y+FL}}
 // the party recruitment board, パーティ募集
 {const x=GP[0]-8,z=GP[1]-8.5,g=new THREE.Group();g.position.set(x,H(x,z),z);g.rotation.y=Math.atan2(GP[0]-x,GP[1]-z);S.add(g);
   [-1.8,1.8].forEach(d=>box(.25,3.4,.25,M(0x5a3c22,woodT),d,1.7,0,g));box(3.8,2.2,.15,M(0xffffff,rep(notesT,1.3,1)),0,2,0,g);prism(4.4,1,.6,M(0xffffff,rep(tileT,2,1)),0,3.4,0,g);signBoard('パーティ募集',200,2.8,0,3.25,.5,g)}
@@ -1155,6 +1178,373 @@ let nearGate=false;anims.push(()=>{const n=Math.hypot(cam.position.x-gate.x,cam.
 REGIONS.unshift(['Lonca meydanı',GP[0],GP[1],17],['Maceracı kampı',CAMP2[0],CAMP2[1],13]);
 PLACES.splice(1,0,['Lonca meydanı',GP[0]+11,GP[1]+9,faceTo(GP[0]+11,GP[1]+9,GP[0]-6,GP[1]-1),.12],['Maceracı kampı',CAMP2[0]+1,CAMP2[1]+10,faceTo(CAMP2[0]+1,CAMP2[1]+10,CAMP2[0],CAMP2[1]),-.12]);
 anims.push(t=>{for(const f of waveFlags){const a=f.m.geometry.attributes.position.array,b=f.base;for(let i=0;i<a.length;i+=3){const v=(f.bh/2-b[i+1])/f.bh;a[i+2]=Math.sin(t*2.2+v*3+f.ph+b[i]*2)*.14*v}f.m.geometry.attributes.position.needsUpdate=true}});
+/* ---------- daily rhythm: parties leave for the dungeon in the morning, limp back at dusk; shelter from rain ---------- */
+function lineOf(pts){const L=loop(pts);L.len=L.tot-L.seg[L.seg.length-1][2];return L}
+const DPATH=[[GP[0]+5,GP[1]-1],[-26,27],[-19,20],[-12,19.2],[-7.5,19],[-6.4,12],[-5,6],[-3.4,1.2]];
+function schedParty(pts,t0,sp,hpLo,G){const L=lineOf(pts),n=4;
+  for(let i=0;i<n;i++){const[row,lat]=FORM[i];const o=adv(i?pick(['mage','healer','archer','rogue','dwarf']):pick(['knight','great']),G,{party:true,lat,row,sp,
+    drive:(w)=>{let h=tod-t0;if(h<-12)h+=24;const d=h*GH*sp-w.row*1.7;if(d<0||d>L.len)return null;const r=at(L,d);return[r[0],r[1],r[2],r[3],1]}});
+    if(hpLo)o.tag.hp=R(.12,.45);npc(o)}}
+schedParty(DPATH,7,1.15,false,GUILDS[0]);schedParty(DPATH,8.6,1.15,false,GUILDS[1]);
+schedParty([...DPATH].reverse(),17.6,.8,true,GUILDS[0]);schedParty([...DPATH].reverse(),19.1,.8,true,GUILDS[1]);
+// people who duck under the awnings when it rains
+[[3,2.7],[6.6,2.9],[8.6,2.6]].forEach(([x,z])=>npc(folk({at:[x,z],face:0,idle:true,rainOn:true})));
+[[GP[0]-9.6,GP[1]-1.4],[GP[0]-9.8,GP[1]+1.2]].forEach(([x,z])=>npc(adv(pick(CLASSES),pick(GUILDS),{at:[x,z],face:Math.PI/2,idle:true,rainOn:true})));
+
+/* ---------- shattering into pixels, the way things die here ---------- */
+const FR=(()=>{const N=700,im=new THREE.InstancedMesh(new THREE.BoxGeometry(.18,.18,.18),new THREE.MeshBasicMaterial({color:0xffffff}),N);im.frustumCulled=false;im.userData.dyn=1;
+  const P=[],m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3(),c=new THREE.Color(),W=new THREE.Color(0xffffff);let next=0;
+  for(let i=0;i<N;i++){P.push({life:0});im.setMatrixAt(i,m4.makeScale(0,0,0));im.setColorAt(i,W)}S.add(im);
+  function burst(x,y,z,col,n,size=1,spd=3){for(let k=0;k<n;k++){const i=next;next=(next+1)%N;const p=P[i];Object.assign(p,{x:x+R(-.4,.4)*size,y:y+R(-.4,.4)*size,z:z+R(-.4,.4)*size,vx:R(-1,1)*spd,vy:R(.2,1.6)*spd,vz:R(-1,1)*spd,life:R(.7,1.5),s:size*R(.5,1.5),rx:R(0,6),ry:R(0,6)});
+    c.setHex(col).lerp(W,R(.1,.6));im.setColorAt(i,c)}im.instanceColor.needsUpdate=true}
+  anims.push((t,dt)=>{let any=false;for(let i=0;i<N;i++){const p=P[i];if(p.life<=0){if(p.dead===false){im.setMatrixAt(i,m4.makeScale(0,0,0));p.dead=true;any=true}continue}p.dead=false;any=true;
+    p.life-=dt;p.vy-=3*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=.98;p.vz*=.98;p.rx+=dt*4;p.ry+=dt*3;const s=p.s*Math.min(1,p.life/.5);
+    m4.compose(v.set(p.x,p.y,p.z),q.setFromEuler(e.set(p.rx,p.ry,0)),sc.set(s,s,s));im.setMatrixAt(i,m4)}if(any)im.instanceMatrix.needsUpdate=true});
+  return{burst}})();
+
+/* ---------- the 4th floor: a boss antechamber with waiting parties, and the arena behind the great door ---------- */
+const BOSS={x:240,z:-256,F:120};
+const PORT=[UG.x0+3*UG.T+UG.T/2,UG.z0+9*UG.T+UG.T/2+.8];
+{const F=BOSS.F,Wm=M(0xffffff,rep(stoneT,6,3)),Fm=M(0xffffff,rep(stoneT,6,8)),Am=M(0xffffff,rep(stoneT,10,10)),Dk=M(0x4a4640,rockT);
+  walkMeshes.push(box(14,1,19,Fm,240,F-.5,-223.5),box(36,1,41,Am,240,F-.5,-252));
+  box(.8,10,19,Wm,232.6,F+5,-223.5);box(.8,10,19,Wm,247.4,F+5,-223.5);box(15.6,10,.8,Wm,240,F+5,-213.6);box(15.6,.8,19.6,Dk,240,F+10.4,-223.5);
+  box(15.5,14,.8,Wm,229.75,F+7,-232);box(15.5,14,.8,Wm,250.25,F+7,-232);box(5,5,.8,Wm,240,F+11.5,-232);
+  box(.8,14,41,Wm,221.6,F+7,-252);box(.8,14,41,Wm,258.4,F+7,-252);box(37.6,14,.8,Wm,240,F+7,-272.4);box(37.6,1,41.6,Dk,240,F+14.5,-252);
+  // the great door, standing open
+  const DoorM=M(0x3a2a1e,woodT);[[237.5,1],[242.5,-1]].forEach(([x,s])=>{const p=new THREE.Group();p.position.set(x,F,-232.3);p.rotation.y=1.25*s;S.add(p);
+    box(2.5,8.8,.4,DoorM,1.25*s,4.4,0,p);for(let y=1.4;y<8.6;y+=2.4)box(2.6,.25,.5,M(0x2a2a30),1.25*s,y,0,p);put(new THREE.TorusGeometry(.28,.06,4,10),M(0xc8a040),2*s,4.2,-.3,p)});
+  box(6,.6,1.2,GoldM,240,F+9.4,-231.4);{const sg=new THREE.Group();sg.position.set(240,F+10.4,-231.5);S.add(sg);signBoard('第4層 ボス部屋',200,4.6,0,0,0,sg)}
+  // braziers, banners
+  const fires=[];const brazier=(x,z,big)=>{const s=big?1.6:1;cyl(.25*s,.35*s,1.4*s,M(0x3a3a40),x,F+.7*s,z,null,6);cyl(.75*s,.4*s,.5*s,M(0x3a3a40),x,F+1.6*s,z,null,8);
+    const f1=put(new THREE.ConeGeometry(.6*s,1.4*s,6),glowM(0xff7a24),x,F+2.4*s,z),f2=put(new THREE.ConeGeometry(.32*s,1*s,6),glowM(0xffe07a),x,F+2.3*s,z);f1.castShadow=f2.castShadow=false;
+    const L=new THREE.PointLight(0xff8a3a,1.8,big?26:14,2);L.position.set(x,F+3.2*s,z);S.add(L);fires.push({f1,f2,L,ph:rnd()*9})};
+  brazier(235,-229.5);brazier(245,-229.5);brazier(235,-217);brazier(245,-217);
+  [-1,1].forEach(s=>GUILDS.forEach((G,i)=>{if(i%2!==(s>0?1:0))return;guildBanner(G,240+s*7.1,F+6,-226+i*3,s>0?-Math.PI/2:Math.PI/2,1.4,3)}));
+  // the way back: a portal to the labyrinth
+  {const g=new THREE.Group();g.position.set(240,F,-214.4);S.add(g);put(new THREE.TorusGeometry(1.6,.22,6,24),M(0x5a4a7a,rockT),0,2.2,0,g);
+    const d=put(new THREE.CircleGeometry(1.45,24),new THREE.MeshBasicMaterial({color:0x9a60ff,transparent:true,opacity:.7,side:THREE.DoubleSide}),0,2.2,.02,g);d.castShadow=false;anims.push(t=>d.material.opacity=.5+.2*Math.sin(t*2))}
+  // parties waiting their turn
+  chat(236,-226,4,GUILDS[0]).forEach(w=>{w.g.position.y=F});chat(244,-224,3,GUILDS[2]).forEach(w=>{w.g.position.y=F});
+  [[234,-220,'knight'],[234,-221.4,'healer'],[234,-222.8,'mage']].forEach(([x,z,c])=>npc(adv(c,GUILDS[1],{at:[x,z],face:Math.PI/2,idle:true,sit:true,y:F})));
+  [[245.6,-219,'great'],[244.4,-218.2,'rogue']].forEach(([x,z,c])=>npc(adv(c,null,{at:[x,z],face:-2.6,idle:true,y:F})));
+  // arena: pillars, lava seams, big braziers
+  for(let i=0;i<8;i++){const a=i/8*6.283+.39,x=240+Math.sin(a)*15.5,z=-252+Math.cos(a)*17;cyl(1.1,1.3,14,M(0xb0a898,rockT),x,F+7,z,null,10);box(2.8,.8,2.8,M(0x8a8478,rockT),x,F+.4,z)}
+  const lavaM=new THREE.MeshBasicMaterial({color:0xff6a1a});for(let i=0;i<14;i++){const a=R(0,6.3),r=R(4,13);const l=put(new THREE.BoxGeometry(R(1.5,4),.06,.25),lavaM,240+Math.sin(a)*r,F+.03,-256+Math.cos(a)*r);l.rotation.y=R(0,3);l.castShadow=false;l.userData.noCol=1}
+  brazier(228,-240,true);brazier(252,-240,true);brazier(228,-266,true);brazier(252,-266,true);
+  anims.push(t=>fires.forEach(f=>{const k=.85+.15*Math.sin(t*11+f.ph)*Math.sin(t*6.3+f.ph);f.f1.scale.set(1,k*1.1,1);f.f2.scale.set(1,k,1);f.L.intensity=1.8*k}));
+  HIGH.push({x0:233.2,x1:246.8,z0:-233,z1:-214,y:F,f:()=>F,name:'Boss kapısı'},{x0:222.2,x1:257.8,z0:-272,z1:-231.5,y:F,f:()=>F,name:'Boss arenası'})}
+// the boss, 溶岩の巨人, and a raid that never stops fighting it
+const boss=(()=>{const F=BOSS.F,g=new THREE.Group();g.position.set(BOSS.x,F,BOSS.z);g.userData.dyn=1;S.add(g);
+  const Rk=M(0x4a3a34,rockT),Lv=new THREE.MeshPhongMaterial({color:0xff6a1a,emissive:0xff4a00,emissiveIntensity:.9,flatShading:true,shininess:0}),Eye=glowM(0xffe040);
+  [-1.7,1.7].forEach(d=>{box(2.2,4.4,2.2,Rk,d,2.2,0,g);box(.3,3,.3,Lv,d+.6,2.4,1.12,g)});box(5,1.6,3,Rk,0,5,0,g);
+  const tor=pivot(g,0,5.6,0);box(6.4,5,3.8,Rk,0,2.6,0,tor);[[-1.4,2.8],[1.2,3.4],[0,1.6]].forEach(([x,y])=>box(.3,2.2,.2,Lv,x,y,1.95,tor).rotation.z=R(-.6,.6));
+  [-1,1].forEach(d=>ball(1.6,Rk,3.6*d,4.8,0,tor));
+  const arms=[-1,1].map(d=>{const p=pivot(tor,4,4.6,0);p.position.x=4*d;box(2,4.4,2,Rk,0,-2.2,0,p);box(.25,3,.25,Lv,0,-2.2,1.02,p);const f=box(2.8,2.6,2.8,Rk,0,-5.2,0,p);return p});
+  const hd=pivot(tor,0,5.6,0);box(2.8,2.4,2.6,Rk,0,1.1,.2,hd);[-1,1].forEach(d=>{box(.6,.3,.1,Eye,.65*d,1.3,1.52,hd);const h=put(new THREE.ConeGeometry(.35,1.8,5),M(0x2a2420),1.4*d,2.6,0,hd);h.rotation.z=-.5*d});
+  box(1.6,.3,.1,Lv,0,.5,1.52,hd);
+  const L=new THREE.PointLight(0xff6a1a,2.2,22,2);L.position.set(BOSS.x,F+6,BOSS.z+4);S.add(L);
+  const wave=put(new THREE.RingGeometry(.8,1.4,32),new THREE.MeshBasicMaterial({color:0xffa040,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}),BOSS.x,F+.15,BOSS.z);wave.rotation.x=-Math.PI/2;wave.castShadow=false;wave.userData.dyn=1;
+  return{g,tor,arms,hd,L,wave,hp:4,dead:0,spawn:0,slamT:0}})();
+const RAID=[];{const F=BOSS.F,bx=BOSS.x,bz=BOSS.z,G=GUILDS[1];
+  [[-1.6,5.2,'knight','tank'],[1.6,5.2,'knight','tank'],[-5,2.5,'great','dps'],[5,2.5,'sword','dps'],[-4.2,5.6,'rogue','dps'],[4.4,5.8,'lancer','dps'],[-4,11,'mage','mage'],[4,11,'mage','mage'],[0,12.5,'healer','heal']].forEach(([dx,dz,c,role],i)=>{
+    const x=bx+dx,z=bz+dz;const w=npc(adv(c,i<2||i===8?G:pick(GUILDS),{at:[x,z],face:Math.atan2(bx-x,bz-z),y:F,custom:true}));w.role=role;w.hp=1;w.next=R(0,1.2);w.swing=0;setHP(w.tag,1);RAID.push(w)})}
+const bossUI=document.getElementById('boss'),bossFill=bossUI.querySelector('i'),bossCount=bossUI.querySelector('span');
+const orbs=[];for(let i=0;i<6;i++){const o=ball(.28,glowM(i%2?0xb070ff:0x7ff4ff),0,-999,0);o.castShadow=false;o.userData.dyn=1;orbs.push({o,life:0})}
+const healRing=put(new THREE.TorusGeometry(.8,.06,4,20),glowM(0x8aff9a),0,-999,0);healRing.rotation.x=Math.PI/2;healRing.castShadow=false;healRing.userData.dyn=1;let healT=0;
+let raidVictory=0;
+anims.push((t,dt)=>{const cp=cam.position,here=Math.abs(cp.x-BOSS.x)<40&&Math.abs(cp.z+240)<40&&cp.y>BOSS.F-5;
+  const inArena=here&&cp.z<-231;bossUI.style.display=here&&labelsOn?'block':'none';if(!here)return;
+  const B=boss,F=BOSS.F;
+  if(B.dead>0){B.dead-=dt;RAID.forEach((w,i)=>{w.arms.forEach(a=>a.rotation.x=-2.9+Math.sin(t*8+i)*.2);w.body.position.y=Math.abs(Math.sin(t*6+i))*.4});
+    if(B.dead<=0){B.g.visible=true;B.hp=4;B.spawn=2;RAID.forEach(w=>{w.hp=1;setHP(w.tag,1);w.body.position.y=0});floorBanner('第4層','Lav Devi yeniden doğdu',3)}
+    bossFill.style.width='0%';bossCount.textContent='';return}
+  if(B.spawn>0){B.spawn-=dt;B.g.scale.setScalar(1-B.spawn/2*.8);B.g.position.y=F-B.spawn*1.2}
+  // the boss: breathe, raise both fists, slam
+  B.slamT+=dt;const c=B.slamT%6;B.tor.rotation.z=Math.sin(t*.7)*.05;B.hd.rotation.y=Math.sin(t*.5)*.3;
+  const raise=c<1.2?c/1.2:c<1.45?1-(c-1.2)/.25:0;B.arms.forEach(a=>{a.rotation.x=-2.6*raise+(c>=1.45&&c<2?.35:0)});
+  if(c>=1.45&&c-dt<1.45){B.wave.material.opacity=.9;B.wave.scale.setScalar(1);FR.burst(BOSS.x,F+.4,BOSS.z+3,0xff7a2a,18,1,4);RAID.filter(w=>w.role==='tank').forEach(w=>{w.hp=Math.max(.12,w.hp-R(.18,.3));setHP(w.tag,w.hp)});if(SND.on&&inArena)SND.ping(70,.5,.6,'sine',40)}
+  if(B.wave.material.opacity>0){B.wave.scale.multiplyScalar(1+dt*3.2);B.wave.material.opacity=Math.max(0,B.wave.material.opacity-dt*1.1)}
+  B.L.intensity=2+Math.sin(t*5)*.4;
+  // the raid
+  RAID.forEach(w=>{w.next-=dt;const sw=w.swing>0;if(sw){w.swing-=dt;const k=1-w.swing/.35;w.arms[1].rotation.x=-1.9+k*2.6}else w.arms[1].rotation.x=Math.sin(t*2+w.ph)*.1;
+    w.arms[0].rotation.x=w.role==='tank'?-1.2:0;w.head.rotation.y=0;
+    if(w.next<=0){if(w.role==='dps'){w.next=R(.8,1.3);w.swing=.35;B.hp-=R(.012,.02);FR.burst(BOSS.x+R(-1.5,1.5),F+R(3,6),BOSS.z+2,0xfff0a0,4,.6,2.5);if(SND.on&&inArena&&rnd()<.5)SND.ping(R(900,1300),.05,.12,'square')}
+      else if(w.role==='mage'){w.next=R(1.4,2);w.swing=.35;const o=orbs.find(o=>o.life<=0);if(o){o.life=.6;o.from=w.g.position.clone().setY(F+2.6)}}
+      else if(w.role==='heal'){w.next=2.6;w.swing=.35;const tk=RAID.filter(x=>x.role==='tank').sort((a,b)=>a.hp-b.hp)[0];tk.hp=Math.min(1,tk.hp+.22);setHP(tk.tag,tk.hp);healT=1;healRing.position.copy(tk.g.position)}
+      else w.next=R(1.2,2)}});
+  orbs.forEach(o=>{if(o.life<=0){o.o.position.y=-999;return}o.life-=dt;const k=1-o.life/.6;o.o.position.lerpVectors(o.from,new THREE.Vector3(BOSS.x,F+5,BOSS.z+1),k);o.o.position.y+=Math.sin(k*Math.PI)*1.5;
+    if(o.life<=0){o.o.position.y=-999;B.hp-=R(.02,.03);FR.burst(BOSS.x,F+5,BOSS.z+1.5,0xb070ff,10,.8,3)}});
+  if(healT>0){healT-=dt;healRing.position.y=(healRing.position.y<F?F:healRing.position.y)+dt*1.5;healRing.scale.setScalar(1+(1-healT)*.5);healRing.material.color.setHex(0x8aff9a)}else healRing.position.y=-999;
+  RAID.forEach(w=>{if(w.role!=='tank'&&w.hp<1){w.hp=Math.min(1,w.hp+dt*.02);setHP(w.tag,w.hp)}});
+  const bar=Math.max(0,Math.ceil(B.hp)),frac=B.hp-Math.floor(B.hp-1e-6);bossFill.style.width=(B.hp<=0?0:Math.max(0,frac)*100)+'%';bossFill.style.background=bar>2?'linear-gradient(#8af89a,#3cc05a)':bar>1?'linear-gradient(#ffe070,#d8a020)':'linear-gradient(#ff8a70,#d83a2a)';bossCount.textContent='×'+bar;
+  if(B.hp<=0){B.dead=9;B.g.visible=false;FR.burst(BOSS.x,F+6,BOSS.z,0xff6a1a,160,2.2,6);FR.burst(BOSS.x,F+4,BOSS.z,0x3a2a24,80,2,5);if(inArena)floorBanner('勝利!','Lav Devi yenildi',4);if(SND.on&&inArena){SND.ping(523,.15,.5);setTimeout(()=>SND.ping(659,.15,.5),150);setTimeout(()=>SND.ping(784,.18,.9),300)}}});
+// floors: a banner when you step onto a new one
+const FLOORS={'Zindan tüneli':['第1層','1. Kat · Zindan tüneli'],'Şövalye tapınağı':['第2層','2. Kat · Şövalye tapınağı'],'Yeraltı zindanı':['第3層','3. Kat · Yeraltı labirenti'],'Boss kapısı':['第4層','4. Kat · Boss kapısı']};
+const flEl=document.getElementById('floor');let flTimer=null,lastFloor=null;
+function floorBanner(a,b,sec){flEl.querySelector('b').textContent=a;flEl.querySelector('small').textContent=b;flEl.classList.add('on');clearTimeout(flTimer);flTimer=setTimeout(()=>flEl.classList.remove('on'),sec*1000)}
+anims.push(()=>{const z=indoorAt(Pl.x,Pl.z,Pl.y-1.8),f=z&&FLOORS[z.name]?z.name:null;if(f&&f!==lastFloor)floorBanner(...FLOORS[f],3.2);if(f||!z)lastFloor=f;
+  const foot=Pl.y-1.8;
+  if(Math.abs(foot-UG.F)<1.6&&Math.abs(Pl.x-PORT[0])<1.5&&Pl.z>PORT[1]-.9&&Pl.z<PORT[1]+1)teleport(['',240,-219,0,.05,BOSS.F]);
+  else if(Math.abs(foot-BOSS.F)<1.6&&Math.abs(Pl.x-240)<1.5&&Pl.z>-215.6)teleport(['',PORT[0],PORT[1]-3,0,.05,UG.F])});
+
+/* ---------- monsters in the fields, and parties hunting them ---------- */
+const MONS=[];
+function mkMon(kind){const g=new THREE.Group();S.add(g);g.userData.dyn=1;const m={g,kind,legs:[],hp:1};
+  if(kind==='slime'){const c=pick([0x5ad84a,0x4ab0ff,0xff7ab0,0xffd040]);m.col=c;m.body=ball(.7,new THREE.MeshPhongMaterial({color:c,emissive:c,emissiveIntensity:.15,flatShading:true,shininess:60,specular:0xffffff}),0,.55,0,g,1);
+    [-1,1].forEach(d=>{ball(.13,M(0xffffff),.25*d,.75,.55,m.body,0);ball(.07,M(0x111111),.25*d,.75,.65,m.body,0)});m.body.scale.y=.75;m.name='Slime';m.th=1.8}
+  else{const wolf=kind==='wolf',c=wolf?0x7a7a84:0x6a4a34,C=M(c);m.col=c;const b=pivot(g,0,0,0);m.body=b;
+    box(wolf?.7:.95,wolf?.6:.8,wolf?1.5:1.4,C,0,wolf?.95:.8,0,b);const hd=pivot(b,0,wolf?1.15:.85,wolf?.85:.8);box(.5,.5,.6,C,0,0,.15,hd);box(.3,.25,.4,M(wolf?0x5a5a62:0x8a5a44),0,-.1,.55,hd);
+    [-1,1].forEach(d=>box(.08,.08,.02,glowM(wolf?0xff4030:0xffc040),.14*d,.08,.46,hd));
+    if(wolf){[-1,1].forEach(d=>put(new THREE.ConeGeometry(.1,.25,4),C,.16*d,.35,0,hd));const tl=pivot(b,0,1.1,-.75);box(.15,.15,.7,C,0,0,-.3,tl);tl.rotation.x=.5;m.tail=tl}
+    else{[-1,1].forEach(d=>{const t=put(new THREE.ConeGeometry(.05,.3,4),M(0xf0e8d0),.17*d,-.05,.7,hd);t.rotation.x=-1.2});for(let i=0;i<4;i++)box(.1,.2,.2,M(0x3a2a20),0,1.25,.4-i*.3,b)}
+    m.head=hd;m.legs=[[-1,1],[1,1],[-1,-1],[1,-1]].map(([a,z])=>{const p=pivot(b,(wolf?.25:.32)*a,wolf?.7:.5,(wolf?.55:.5)*z);box(.18,wolf?.7:.5,.18,C,0,wolf?-.35:-.25,0,p);return p});
+    m.name=wolf?'Gri Kurt':'Yaban Domuzu';m.th=wolf?2.1:2}
+  m.lv=kind==='slime'?R(2,8)|0:kind==='wolf'?R(8,18)|0:R(6,14)|0;m.tag=addTag(g,{name:m.name,lv:m.lv,hp:1,col:'#ff5040',mon:true},m.th);MONS.push(m);return m}
+function wanderMon(kind,cx,cz,r){const m=mkMon(kind);m.home=[cx,cz,r];m.x=cx+R(-r,r);m.z=cz+R(-r,r);m.wait=R(0,4);m.tx=m.x;m.tz=m.z;m.ph=rnd()*6;return m}
+for(let i=0;i<9;i++)wanderMon('slime',80+R(-25,25),100+R(-25,25),8);
+for(let i=0;i<4;i++)wanderMon('slime',-92+R(-8,8),48+R(-8,8),6);
+for(let i=0;i<6;i++)wanderMon('wolf',R(-20,30),R(125,165),10);
+for(let i=0;i<5;i++)wanderMon('boar',-60+R(-12,12),-40+R(-10,10),8);
+const HUNTS=[[-58,23,['slime','boar']],[32,72,['slime','wolf']],[14,118,['wolf']],[-62,-38,['boar','slime']],[-44,64,['slime']]].map(([x,z,kinds])=>{
+  const h={x,z,kinds,mon:null,wait:0,team:[]};const G=rnd()<.7?pick(GUILDS):null;const n=3+(rnd()<.5?1:0);
+  for(let i=0;i<n;i++){const a=i/n*6.283+.3,px=x+Math.sin(a)*2.4,pz=z+Math.cos(a)*2.4;const w=npc(adv(pick(['sword','knight','great','lancer','rogue','mage','archer','healer']),G,{at:[px,pz],face:Math.atan2(x-px,z-pz),custom:true}));w.next=R(0,1);w.sw=0;w.hp=1;h.team.push(w)}
+  return h});
+function spawnHunt(h){const m=mkMon(pick(h.kinds));m.hunt=h;m.x=h.x;m.z=h.z;m.hp=1;m.pop=.5;h.mon=m;setHP(m.tag,1)}
+HUNTS.forEach(spawnHunt);
+anims.push((t,dt)=>{const cp=cam.position;
+  for(const m of MONS){const dd=(m.x-cp.x)**2+(m.z-cp.z)**2;if(m.dead){m.g.visible=false;continue}const vis=dd<110*110;m.g.visible=vis;if(!vis)continue;m.tag.visible=labelsOn&&dd<26*26;
+    let moving=false;
+    if(m.hunt){if(m.lunge>0){m.lunge-=dt;}const k=m.lunge>0?Math.sin((1-m.lunge/.5)*Math.PI)*.9:0;const tg=m.target||m.hunt.team[0].g.position;const dx=tg.x-m.hunt.x,dz=tg.z-m.hunt.z,l=Math.hypot(dx,dz)||1;
+      m.g.position.set(m.hunt.x+dx/l*k,0,m.hunt.z+dz/l*k);m.g.rotation.y=Math.atan2(dx,dz);moving=k>0}
+    else{if(m.wait>0){m.wait-=dt;if(m.wait<=0){m.tx=m.home[0]+R(-m.home[2],m.home[2]);m.tz=m.home[1]+R(-m.home[2],m.home[2])}}
+      else{const dx=m.tx-m.x,dz=m.tz-m.z,d=Math.hypot(dx,dz),sp=m.kind==='slime'?1:m.kind==='wolf'?2.2:1.6;if(d<.3)m.wait=R(1.5,5);else{m.x+=dx/d*sp*dt;m.z+=dz/d*sp*dt;m.g.rotation.y=Math.atan2(dx,dz);moving=true}}
+      m.g.position.set(m.x,0,m.z)}
+    m.g.position.y=gy(m.g.position.x,m.g.position.z);
+    if(m.pop>0){m.pop-=dt;m.g.scale.setScalar(1-m.pop*1.6)}else m.g.scale.setScalar(1);
+    if(m.kind==='slime'){const b=moving||m.hunt?Math.abs(Math.sin(t*5+m.g.id)):(Math.sin(t*2+m.g.id)*.5+.5)*.3;m.body.position.y=.55+b*.5;m.body.scale.set(1+.15*(1-b),.75*(.8+.35*b),1+.15*(1-b))}
+    else{const s=moving?Math.sin(t*(m.kind==='wolf'?12:10)+m.g.id)*.6:0;m.legs.forEach((p,i)=>p.rotation.x=(i===0||i===3)?s:-s);if(m.tail)m.tail.rotation.y=Math.sin(t*4)*.4;m.head.rotation.x=m.hunt?Math.sin(t*3)*.15:0}}
+  for(const h of HUNTS){const dd=(h.x-cp.x)**2+(h.z-cp.z)**2,near=dd<110*110;
+    if(!h.mon){h.wait-=dt;h.team.forEach((w,i)=>{w.arms.forEach(a=>a.rotation.x=h.wait>2?-2.6:0);w.hp=Math.min(1,w.hp+dt*.1);setHP(w.tag,w.hp)});if(h.wait<=0)spawnHunt(h);continue}
+    if(!near)continue;const m=h.mon;
+    h.team.forEach(w=>{w.next-=dt;if(w.sw>0){w.sw-=dt;w.arms[1].rotation.x=-1.9+(1-w.sw/.35)*2.6}else w.arms[1].rotation.x=Math.sin(t*2+w.ph)*.1;w.head.rotation.y=0;
+      if(w.next<=0&&m.pop<=0){w.next=R(.9,1.6);w.sw=.35;m.hp-=R(.08,.14);setHP(m.tag,m.hp);FR.burst(h.x,m.th*.45,h.z,0xffffff,3,.4,2)}});
+    m.lt=(m.lt||R(1.5,3))-dt;if(m.lt<=0){m.lt=R(2,3.5);m.lunge=.5;const v=pick(h.team);m.target=v.g.position;v.hp=Math.max(.2,v.hp-R(.06,.15));setHP(v.tag,v.hp)}
+    if(m.hp<=0){FR.burst(h.x,gy(h.x,h.z)+.8,h.z,m.col,46,1,3.5);m.dead=true;m.g.visible=false;S.remove(m.g);MONS.splice(MONS.indexOf(m),1);h.mon=null;h.wait=3.5;
+      if(SND.on&&dd<900)SND.ping(1400,.08,.4,'sine',2600)}}});
+
+/* ---------- the teleport gate: people arrive in its flash and others leave in it ---------- */
+{const door=GP[0]-9.35;[[0,-.7],[14,.7]].forEach(([off,zo])=>npc(adv(pick(CLASSES),pick(GUILDS),{custom:false,drive:(w,t)=>{const k=((t-off)%28+28)%28;if(k>8.5)return null;return[GP[0]-k*1.1,GP[1]+zo,-1,0,1]}})));
+  [[7,-.7],[21,.7]].forEach(([off,zo])=>npc(adv(pick(CLASSES),pick(GUILDS),{drive:(w,t)=>{const k=((t-off)%28+28)%28;if(k<19.5)return null;return[door+(k-19.5)*1.1,GP[1]+zo,1,0,1]}})));
+  let lastF=-1;anims.push(t=>{const f=Math.floor(t/7);if(f!==lastF){lastF=f;const dd=(cam.position.x-GP[0])**2+(cam.position.z-GP[1])**2;if(dd<110*110)FR.burst(GP[0],H(...GP)+2,GP[1],0x7ff4ff,30,.8,2.5)}})}
+
+/* ---------- the duel ring, 決闘場 ---------- */
+const DU=[30,29];
+{const[x,z]=DU,y=H(x,z),Rr=4.6;const sq=put(new THREE.CircleGeometry(Rr,8),M(0xffffff,rep(dirtT,3,3)),x,y+.05,z);sq.rotation.x=-Math.PI/2;sq.castShadow=false;
+  const posts=[];for(let i=0;i<8;i++){const a=i/8*6.283+.39;const px=x+Math.sin(a)*Rr,pz=z+Math.cos(a)*Rr;cyl(.12,.14,1.4,M(0x5a3c22,woodT),px,y+.7,pz,null,6);posts.push([px,pz])}
+  for(let i=0;i<8;i++){const[a,b]=posts[i],[c,d]=posts[(i+1)%8],l=Math.hypot(c-a,d-b);[.6,1.1].forEach(h=>{const r=box(.05,.05,l,M(0xc8a060),(a+c)/2,y+h,(b+d)/2);r.rotation.y=Math.atan2(c-a,d-b);r.userData.noCol=1})}
+  {const g=new THREE.Group();g.position.set(x,y,z-Rr-1.2);S.add(g);[-1.3,1.3].forEach(d=>box(.2,3,.2,M(0x5a3c22),d,1.5,0,g));signBoard('決闘場',110,2.4,0,2.9,0,g)}
+  const watchers=[];for(let i=0;i<10;i++){const a=i/10*6.283+R(-.15,.15),r=Rr+R(1.1,2),px=x+Math.sin(a)*r,pz=z+Math.cos(a)*r;
+    const w=npc(rnd()<.6?adv(pick(CLASSES),rnd()<.5?pick(GUILDS):null,{at:[px,pz],face:Math.atan2(x-px,z-pz),custom:true}):folk({at:[px,pz],face:Math.atan2(x-px,z-pz),custom:true}));watchers.push(w)}
+  const A=npc(adv('sword',GUILDS[0],{at:[x-1.5,z],custom:true})),B=npc(adv('knight',GUILDS[1],{at:[x+1.5,z],custom:true}));const duo=[A,B];
+  const winT=tex(128,32,(g,w,h)=>{g.fillStyle='rgba(10,12,20,.7)';g.fillRect(0,0,w,h);g.fillStyle='#ffe070';g.font='bold 20px "Outfit",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('WINNER!',w/2,h/2+1)});
+  const win=new THREE.Sprite(new THREE.SpriteMaterial({map:winT,transparent:true,depthWrite:false,fog:false}));win.scale.set(2.6,.65,1);win.visible=false;S.add(win);
+  let st={a:0,hp:[1,1],next:[.6,1.2],sw:[0,0],end:0,winner:-1};
+  anims.push((t,dt)=>{const cp=cam.position;if((cp.x-x)**2+(cp.z-z)**2>90*90)return;
+    watchers.forEach((w,i)=>{const cheer=st.end>0||Math.sin(t*1.3+i*2)>.85;w.arms[1].rotation.x=cheer?-2.8+Math.sin(t*9+i)*.2:0;w.arms[0].rotation.x=st.end>0?-2.8:0;w.head.rotation.y=Math.sin(t*.7+i)*.3});
+    if(st.end>0){st.end-=dt;const W=duo[st.winner];W.arms[1].rotation.x=-2.9;W.body.position.y=Math.abs(Math.sin(t*6))*.3;win.position.set(W.g.position.x,W.g.position.y+3.6,W.g.position.z);
+      if(st.end<=0){win.visible=false;st={a:st.a,hp:[1,1],next:[.6,1.2],sw:[0,0],end:0,winner:-1};duo.forEach(w=>{setHP(w.tag,1);w.body.position.y=0;w.body.rotation.x=0;w.legs.forEach(l=>l.rotation.x=0)})}return}
+    st.a+=dt*.5;duo.forEach((w,i)=>{const a=st.a+i*Math.PI,px=x+Math.sin(a)*1.5,pz=z+Math.cos(a)*1.5;w.g.position.set(px,y,pz);const o=duo[1-i].g.position;w.g.rotation.y=Math.atan2(o.x-px,o.z-pz);
+      const s=Math.sin(t*7+i);w.legs[0].rotation.x=s*.4;w.legs[1].rotation.x=-s*.4;w.arms[0].rotation.x=-1;
+      st.next[i]-=dt;if(st.sw[i]>0){st.sw[i]-=dt;w.arms[1].rotation.x=-1.9+(1-st.sw[i]/.3)*2.6}else w.arms[1].rotation.x=-.4;
+      if(st.next[i]<=0){st.next[i]=R(.7,1.4);st.sw[i]=.3;const j=1-i;st.hp[j]-=R(.05,.13);setHP(duo[j].tag,st.hp[j]);const o2=duo[j].g.position;FR.burst(o2.x,o2.y+1.4,o2.z,0xfff0a0,4,.5,2.5);
+        if(SND.on&&(cp.x-x)**2+(cp.z-z)**2<400)SND.ping(R(1500,2200),.06,.15,'square');
+        if(st.hp[j]<=0){st.end=6;st.winner=i;win.visible=true;const L=duo[j];L.body.position.y=-.5;L.legs.forEach(l=>l.rotation.x=-1.45)}}})})}
+
+/* ---------- the inn, 宿屋: walk in, sit by the fire ---------- */
+const INN={x0:-14.6,x1:-8.8,z0:21.4,z1:29.6,F:.25};
+{const{x0,x1,z0,z1,F}=INN,cx=(x0+x1)/2,cz=(z0+z1)/2,W=x1-x0,D=z1-z0,Hh=3.6,Wl=M(0xffffff,rep(plasterT,2,1.4)),Wd=M(0xffffff,woodT),St=M(0x8c8e78,rockT);
+  walkMeshes.push(box(W,.3,D,M(0xffffff,rep(woodT,3,4)),cx,F-.15,cz));box(W+.4,.5,D+.4,St,cx,.05,cz).userData.noCol=1;
+  box(.3,Hh,D,Wl,x0+.15,F+Hh/2,cz);box(W,Hh,.3,Wl,cx,F+Hh/2,z0+.15);box(W,Hh,.3,Wl,cx,F+Hh/2,z1-.15);
+  const dz0=cz-.9,dz1=cz+.9;box(.3,Hh,dz0-z0,Wl,x1-.15,F+Hh/2,(z0+dz0)/2);box(.3,Hh,z1-dz1,Wl,x1-.15,F+Hh/2,(dz1+z1)/2);box(.3,Hh-2.6,1.8,Wl,x1-.15,F+2.6+(Hh-2.6)/2,cz);
+  box(W+.6,2.6,D+.6,Wl,cx,F+Hh+1.3,cz);box(W+.2,.2,D,M(0x5a3c22,woodT),cx,F+Hh+.05,cz);
+  {const r=prism(D+1,W+1.4,2.4,M(0xffffff,rep(tileT,2,2)),cx,F+Hh+2.6,cz);r.rotation.y=Math.PI/2}
+  box(.7,2,.7,M(0x6e7262,rockT),cx-1,F+Hh+4.4,z1-1.2);smoke(cx-1,F+Hh+5.5,z1-1.2,6);
+  const front=new THREE.Group();front.position.set(x1+.02,0,0);front.rotation.y=Math.PI/2;S.add(front);
+  win(-(z0+1.6),F+1.9,0,front,.8,.9);win(-(z1-1.6),F+1.9,0,front,.8,.9);win(-(cz-2.2),F+Hh+1.3,.3,front);win(-(cz+2.2),F+Hh+1.3,.3,front);
+  signBoard('宿屋',100,2.2,-cz,F+3.05,.55,front);
+  box(.3,.44,.3,M(0x2a2420),x1+.4,F+2.4,dz1+.5);box(.22,.32,.32,glowM(0xffc060),x1+.4,F+2.4,dz1+.5);
+  // inside: bar, shelves, fireplace, tables
+  box(.9,1.1,3.6,Wd,x0+1.5,F+.55,cz-.6);box(1,.1,3.8,M(0x6a4428,woodT),x0+1.5,F+1.12,cz-.6);
+  [1.4,2.2].forEach(y=>{box(.3,.08,3.6,Wd,x0+.4,F+y,cz-.6);for(let k=0;k<7;k++)cyl(.07,.09,.3,M(jarC[(k+y*3|0)%6]),x0+.4,F+y+.2,cz-2.2+k*.5,null,6)});
+  for(let k=0;k<3;k++){cyl(.4,.4,.9,Wd,x0+.6,F+.45,z0+.8+k*.85,null,10).userData.noCol=1}
+  box(2.2,2.2,.8,M(0x8c8e78,rockT),cx+.6,F+1.1,z1-.6);box(1.4,1,.5,glowM(0x1a0e08),cx+.6,F+.75,z1-.35);
+  const ff1=put(new THREE.ConeGeometry(.35,.8,5),glowM(0xff7a24),cx+.6,F+.65,z1-.5),ff2=put(new THREE.ConeGeometry(.2,.55,5),glowM(0xffe07a),cx+.6,F+.6,z1-.45);ff1.castShadow=ff2.castShadow=false;
+  const FL=new THREE.PointLight(0xff8a3a,1.6,9,2);FL.position.set(cx+.6,F+1.2,z1-1.4);S.add(FL);torches.push({f1:ff1,f2:ff2,L:FL,x:cx+.6,y:F+1,z:z1-.6,ph:1});
+  const HL=new THREE.PointLight(0xffb060,1.2,10,2);HL.position.set(cx+.8,F+3.1,cz-1);S.add(HL);box(.03,.6,.03,M(0x222),cx+.8,F+3.3,cz-1);ball(.16,glowM(0xffc870),cx+.8,F+2.95,cz-1);
+  const tables=[[cx+1.3,z0+1.9],[cx+1.3,cz+1.4]];tables.forEach(([x,z])=>{cyl(.85,.85,.1,Wd,x,F+.8,z,null,10);cyl(.12,.16,.75,Wd,x,F+.38,z,null,6);[[-1.25,0],[1.25,0]].forEach(([dx])=>box(.4,.45,1.6,Wd,x+dx,F+.22,z).userData.noCol=1);
+    cyl(.12,.1,.22,M(0xd8c890),x+.25,F+.96,z+.2,null,6);cyl(.12,.1,.22,M(0xd8c890),x-.3,F+.96,z-.1,null,6)});
+  // people: the innkeeper, regulars, and a crowd that only comes after dark
+  npc(folk({at:[x0+.7,cz-.6],face:Math.PI/2,idle:true,y:F,apron:0xe8dcc0,beard:0x6a4a2a,kind:'inn',tag:{name:'宿屋 Gonta',col:'#ffd860',npc:true}}));
+  const seat=(x,z,face,o)=>npc(Object.assign(rnd()<.7?adv(pick(CLASSES),rnd()<.6?pick(GUILDS):null,{}):folk({}),{at:[x,z],face,idle:true,sit:true,y:F+.2,kind:'inn'},o));
+  tables.forEach(([x,z],i)=>{seat(x-1.25,z-.35,Math.PI/2);seat(x+1.25,z+.35,-Math.PI/2);seat(x-1.25,z+.4,Math.PI/2,{dayOff:true});seat(x+1.25,z-.4,-Math.PI/2,{dayOff:true})});
+  [[x0+2.4,cz-1.6],[x0+2.5,cz+.4]].forEach(([x,z],i)=>npc(adv(pick(CLASSES),pick(GUILDS),{at:[x,z],face:-Math.PI/2,idle:true,y:F,kind:'inn',dayOff:i===1})));
+  npc(folk({at:[cx+.9,z1-1.8],face:Math.PI,idle:true,y:F,kind:'inn',dayOff:true,tag:{name:'吟遊詩人 Lute',col:'#ffd860',npc:true}}));
+  INDOOR.push({x0:x0+.3,x1:x1-.3,z0:z0+.3,z1:z1-.3,f:()=>F,name:'Han'})}
+
+/* ---------- the market street, 商店街, with wares turning in the windows ---------- */
+const SPIN=[];
+function ware(kind,parent,x,y,z){const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);const st=M(0xc8ccd4),gd=M(0xd8b048),wd=M(0x6a4a2c);
+  if(kind==='sword'){box(.08,1,.14,st,0,0,0,g);box(.36,.08,.14,gd,0,-.42,0,g);box(.08,.22,.1,wd,0,-.58,0,g)}
+  else if(kind==='axe'){box(.07,1,.07,wd,0,0,0,g);box(.4,.32,.06,st,.18,.32,0,g)}
+  else if(kind==='spear'){cyl(.03,.03,1.2,wd,0,0,0,g,5);put(new THREE.ConeGeometry(.07,.3,4),st,0,.72,0,g)}
+  else if(kind==='helm'){box(.5,.4,.45,st,0,0,0,g);box(.36,.05,.02,M(0x1a1a20),0,0,.23,g);box(.06,.25,.3,M(0xc83a2a),0,.3,0,g)}
+  else if(kind==='shield'){const s=cyl(.42,.42,.08,M(0x3a5a9a),0,0,0,g,10);s.rotation.x=Math.PI/2;ball(.1,gd,0,0,.06,g)}
+  else if(kind==='plate'){box(.6,.65,.32,st,0,0,0,g);box(.64,.12,.36,gd,0,-.2,0,g)}
+  else if(kind==='potion'){const c=pick([0xff4a6a,0x4a9aff,0x6aff8a,0xffd04a]);cyl(.16,.2,.36,new THREE.MeshPhongMaterial({color:c,emissive:c,emissiveIntensity:.5,flatShading:true}),0,0,0,g,8);cyl(.06,.08,.14,M(0xe8e0d0),0,.24,0,g,6)}
+  else if(kind==='orb'){ball(.24,glowM(pick([0xb070ff,0x7ff4ff])),0,0,0,g,1);cyl(.18,.22,.1,gd,0,-.26,0,g,8)}
+  else if(kind==='book'){box(.4,.12,.55,M(pick([0x8a2a3a,0x2a4a8a,0x3a6a3a])),0,0,0,g);box(.36,.1,.5,M(0xf0e8d0),.02,0,0,g)}
+  else if(kind==='gem'){put(new THREE.OctahedronGeometry(.18,0),glowM(pick([0xff4a6a,0x4affc8,0x6a9aff,0xffe070])),0,0,0,g)}
+  else if(kind==='ring'){const r=put(new THREE.TorusGeometry(.14,.04,4,10),gd,0,0,0,g);ball(.06,glowM(0x7ff4ff),0,.15,0,g)}
+  else if(kind==='bread'){const b=ball(.22,M(0xc8883a),0,0,0,g,1);b.scale.set(1.5,.7,1)}
+  else if(kind==='ore'){ball(.22,M(pick([0x8a7a6a,0x6a8a9a,0xc8a050])),0,0,0,g,0)}
+  else if(kind==='pelt'){box(.7,.06,.5,M(0x8a6a4a),0,0,0,g)}
+  else if(kind==='rope'){const r=put(new THREE.TorusGeometry(.22,.07,4,10),M(0xa8844c),0,0,0,g);r.rotation.x=Math.PI/2}
+  else if(kind==='lamp'){box(.24,.32,.24,M(0x2a2420),0,0,0,g);box(.16,.24,.26,glowM(0xffc060),0,0,0,g)}
+  g.traverse(o=>{if(o.isMesh){o.userData.noCol=1}});return g}
+function shop(x,z,ry,sign,wares,aw,keeper){const g=new THREE.Group();g.position.set(x,H(x,z),z);g.rotation.y=ry;S.add(g);const Wd=M(0xffffff,woodT);
+  box(6,3.6,.3,M(0xffffff,rep(plasterT,2.4,1.4)),0,1.8,-2,g);[-3,3].forEach(d=>box(.3,3.6,4.2,M(0xffffff,woodT),d,1.8,0,g));box(6.4,.3,4.4,Wd,0,.15,0,g).userData.noCol=1;
+  const rf=box(6.8,.3,5.2,M(0xffffff,rep(tileT,3,2)),0,3.9,.2,g);rf.rotation.x=.18;const a=box(6.2,.06,1.6,M(0xffffff,rep(aw,6,1)),0,3.1,2.6,g);a.rotation.x=.5;
+  box(5.2,1,.8,Wd,0,.5,1.4,g);box(5.4,.1,1,M(0x6a4428,woodT),0,1.05,1.4,g);
+  [1.3,2.3].forEach((y,k)=>{box(5.4,.1,.5,Wd,0,y,-1.6,g);wares.forEach((w,i)=>{const it=ware(w,g,-2.2+i*(4.4/Math.max(1,wares.length-1))+(k?.3:0),y+.25,-1.6);it.scale.setScalar(.6)})});
+  wares.slice(0,3).forEach((w,i)=>{const it=ware(w,g,-1.6+i*1.6,1.75,1.4);SPIN.push({g:it,ph:i+x});cyl(.2,.24,.12,M(0xd8b048),-1.6+i*1.6,1.12,1.4,g,8)});
+  {const sg=new THREE.Group();sg.position.set(0,4.5,2);g.add(sg);signBoard(sign,120,2.6,0,0,0,sg)}
+  box(.3,.44,.3,M(0x2a2420),2.7,2.6,2.2,g);box(.22,.32,.32,glowM(0xffc060),2.7,2.6,2.2,g);
+  g.updateMatrixWorld();const kp=new THREE.Vector3(0,0,.4).applyMatrix4(g.matrixWorld);npc(folk({at:[kp.x,kp.z],face:ry,idle:true,apron:0xe8dcc0,tag:{name:keeper,col:'#ffd860',npc:true}}));
+  const cp=new THREE.Vector3(R(-1.5,1.5),0,2.7).applyMatrix4(g.matrixWorld);if(rnd()<.8)npc(adv(pick(CLASSES),rnd()<.6?pick(GUILDS):null,{at:[cp.x,cp.z],face:ry+Math.PI,idle:true}));return g}
+const stripe=(a,b)=>tex(32,8,(g,w,h)=>{for(let x=0;x<w;x+=8){g.fillStyle=x%16?a:b;g.fillRect(x,0,8,h)}});
+shop(19,4.6,0,'武器屋',['sword','axe','spear','sword'],stripe('#c84a3a','#e8dcc0'),'武器屋 Goro');
+shop(27,4.6,0,'防具屋',['helm','shield','plate','helm'],stripe('#3a6ac8','#e8dcc0'),'防具屋 Taka');
+shop(35,4.6,0,'道具屋',['potion','potion','rope','lamp','potion'],stripe('#3a9a5a','#e8dcc0'),'道具屋 Nene');
+shop(43,4.6,0,'魔法屋',['orb','book','potion','orb'],stripe('#6a3ac8','#e8dcc0'),'魔法屋 Ruri');
+shop(19,17.4,Math.PI,'宝石店',['gem','ring','gem','ring'],stripe('#d8a830','#3a2a3a'),'宝石店 Kiko');
+shop(27,17.4,Math.PI,'パン屋',['bread','bread','bread'],stripe('#e88a3a','#f4ead0'),'パン屋 Mugi');
+shop(35,17.4,Math.PI,'素材屋',['ore','pelt','ore','gem'],stripe('#7a5a3a','#d8c8a0'),'素材屋 Dan');
+shop(43,17.4,Math.PI,'地図屋',['book','book','lamp'],stripe('#2a8a8a','#e8dcc0'),'地図屋 Sai');
+{const g=new THREE.Group();g.position.set(15.5,0,11);g.rotation.y=Math.PI/2;S.add(g);[-2.8,2.8].forEach(d=>{box(.4,4.6,.4,M(0x8a2a24),d,2.3,0,g);box(.6,.4,.6,M(0x5a1a18),d,.2,0,g)});
+  box(7,.4,.6,M(0x8a2a24),0,4.5,0,g);box(7.8,.35,.8,M(0x2a2a2e),0,4.95,0,g);signBoard('商店街',110,2.4,0,3.85,0,g)}
+// bunting and paper lanterns over the street
+const bunt=[];for(let x=21;x<=45;x+=8){const z0=6.8,z1=15.2,y0=H(x,z0)+4.4;for(let k=0;k<=8;k++){const f=k/8,px=x,pz=z0+(z1-z0)*f,py=y0-Math.sin(f*Math.PI)*.7;
+  if(k%2){const l=box(.32,.38,.32,glowM([0xff7a5a,0xffc060,0xff9ad0][k%3]),px,py-.3,pz);l.userData.noCol=1;l.castShadow=false;bunt.push(l)}
+  else{const fl=put(new THREE.ConeGeometry(.22,.4,3),M([0xc83a2a,0x3a6ac8,0xe8b030,0x3a9a5a][(k/2+x)%4]),px,py-.25,pz);fl.rotation.x=Math.PI;fl.userData.noCol=1;fl.castShadow=false}}
+  const r=box(.03,.03,z1-z0,M(0x5a4a3a),x,y0-.35,(z0+z1)/2);r.userData.noCol=1}
+anims.push(t=>{SPIN.forEach(s=>{s.g.rotation.y=t*1.2+s.ph;s.g.position.y+=(Math.sin(t*2+s.ph)*.0015)});bunt.forEach((b,i)=>b.rotation.z=Math.sin(t*1.5+i)*.12)});
+{const ST=[[15,11],[48,11]];for(let i=0;i<14;i++){const o={path:outBack(ST),sp:R(.7,1.1),d:R(0,60),lat:R(-1.8,1.8)};npc(rnd()<.55?adv(pick(CLASSES),rnd()<.6?pick(GUILDS):null,o):folk(o))}}
+REGIONS.unshift(['Pazar sokağı',31,11,18],['Düello alanı',DU[0],DU[1],11]);
+
+/* ---------- the old graveyard and the ruined temple; lights that wander at night ---------- */
+const GY=[-88,-28];
+{const[gx,gz]=GY,Sm=M(0x9a9a92,rockT),Dm=M(0x7a7a74,rockT),Iron=M(0x2a2a30);
+  const at2=(x,z)=>H(x,z);
+  // temple: platform, broken columns, a fallen one, an arch, an altar
+  const ty=Math.min(at2(gx,gz),at2(gx+6,gz),at2(gx-6,gz),at2(gx,gz+6),at2(gx,gz-6));
+  box(14,1.2,14,Dm,gx,ty,gz);box(10,.6,10,Sm,gx,ty+.9,gz);
+  for(let i=0;i<8;i++){const a=i/8*6.283,x=gx+Math.sin(a)*6,z=gz+Math.cos(a)*6,h=[6,2.5,5,1.4,6,3.6,0,4.4][i];if(!h)continue;cyl(.55,.65,h,Sm,x,ty+.6+h/2,z,null,8);box(1.5,.5,1.5,Dm,x,ty+.85,z);if(h>5)box(1.6,.5,1.6,Dm,x,ty+.6+h+.25,z)}
+  {const c=cyl(.55,.55,5,Sm,gx+4,ty+1.5,gz+9);c.rotation.z=Math.PI/2;c.rotation.y=.4;const c2=cyl(.55,.55,2.4,Sm,gx-8.5,at2(gx-8.5,gz-3)+.5,gz-3);c2.rotation.x=Math.PI/2;c2.rotation.z=.8}
+  box(7.6,1,1.2,Sm,gx,ty+.6+6.5,gz-6);
+  box(2.4,1.2,1.2,M(0xb8b4a2,rockT),gx,ty+1.8,gz-2);for(let i=0;i<5;i++){const h=R(.2,.5),x=gx+R(-1,1),z=gz-2+R(-.4,.4);cyl(.06,.06,h,M(0xf0e8d0),x,ty+2.4+h/2,z,null,5).userData.noCol=1;ball(.06,glowM(0xffd070),x,ty+2.45+h,z).castShadow=false}
+  {const sg=new THREE.Group();sg.position.set(gx+11,at2(gx+11,gz+10),gz+10);sg.rotation.y=Math.atan2(VX-sg.position.x,VZ-sg.position.z);S.add(sg);box(.22,2.6,.22,M(0x4a3a2a),0,1.3,0,sg);signBoard('古の墓地',140,2.6,0,2.6,0,sg)}
+  // graves
+  for(let r=0;r<4;r++)for(let c=0;c<6;c++){if(rnd()<.15)continue;const x=gx-12+c*2.6+R(-.3,.3),z=gz+11+r*2.8+R(-.3,.3),y=at2(x,z),tilt=R(-.18,.18);
+    if(rnd()<.6){const g=new THREE.Group();g.position.set(x,y,z);g.rotation.set(tilt,R(-.15,.15),tilt*.6);S.add(g);box(.8,1,.22,Sm,0,.5,0,g);const tp=cyl(.4,.4,.22,Sm,0,1,0,g,10);tp.rotation.x=Math.PI/2}
+    else{const g=new THREE.Group();g.position.set(x,y,z);g.rotation.set(tilt,0,tilt);S.add(g);box(.16,1.4,.16,Sm,0,.7,0,g);box(.7,.16,.16,Sm,0,1,0,g)}
+    const m=box(.9,.12,1.6,M(0x5a5a3a),x,y+.06,z+1.1);m.userData.noCol=1}
+  // a little crypt
+  {const x=gx+12,z=gz+16,y=at2(x,z),g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=-Math.PI/2;S.add(g);box(4,3,4,Sm,0,1.5,0,g);prism(4.6,4.6,1.6,Dm,0,3,0,g);box(1.4,2.2,.1,M(0x111114),0,1.1,2.02,g);for(let k=-.5;k<=.5;k+=.25)box(.05,2.2,.05,Iron,k,1.1,2.08,g)}
+  // the fence, half fallen
+  for(let i=0;i<28;i++){const a=i/28*6.283;if(i%7===3)continue;const x=gx-1+Math.sin(a)*19,z=gz+12+Math.cos(a)*11,y=at2(x,z);const p=box(.08,1.5,.08,Iron,x,y+.75,z);p.rotation.z=i%5===0?.4:0;put(new THREE.ConeGeometry(.08,.2,4),Iron,x,y+1.6,z).userData.noCol=1}
+  // dead trees
+  [[gx-16,gz+4],[gx+15,gz+2],[gx-6,gz+24],[gx+6,gz+25]].forEach(([x,z])=>{const y=at2(x,z),g=new THREE.Group();g.position.set(x,y,z);S.add(g);const B=M(0x3a3430);cyl(.25,.4,4.5,B,0,2.25,0,g,6);
+    for(let i=0;i<5;i++){const p=pivot(g,0,2.4+i*.45,0);p.rotation.set(R(.6,1.2),i*1.3,0);box(.12,R(1.2,2.2),.12,B,0,.8,0,p)}});
+  // fog lying low
+  const fogM=new THREE.MeshBasicMaterial({color:0xc8d0d8,transparent:true,opacity:.18,depthWrite:false});const fogs=[];for(let i=0;i<8;i++){const x=gx+R(-14,14),z=gz+R(-4,20),f=put(new THREE.PlaneGeometry(R(6,10),R(4,7)),fogM,x,at2(x,z)+.4,z);f.rotation.x=-Math.PI/2;f.castShadow=false;f.userData.noCol=1;fogs.push(f)}
+  // wisps and ghosts: faint by day, clear at night
+  const wispM=glowM(0x9ad8ff),wisps=[];for(let i=0;i<9;i++){const w=ball(.18,wispM,gx,0,gz,null,1);w.castShadow=false;w.userData.dyn=1;wisps.push({w,cx:gx+R(-12,12),cz:gz+R(0,20),r:R(1,3),ph:rnd()*6,sp:R(.3,.7)})}
+  const WL=new THREE.PointLight(0x7ab8ff,0,24,2);WL.position.set(gx,ty+3,gz+8);S.add(WL);
+  const ghM=new THREE.MeshBasicMaterial({color:0xd8e8ff,transparent:true,opacity:0,depthWrite:false}),ghosts=[];
+  for(let i=0;i<4;i++){const g=new THREE.Group();g.userData.dyn=1;S.add(g);const b=put(new THREE.ConeGeometry(.5,1.6,8),ghM,0,0,0,g);b.rotation.x=Math.PI;b.castShadow=false;const h=ball(.35,ghM,0,.95,0,g,1);h.castShadow=false;
+    [-1,1].forEach(d=>{const a=box(.14,.6,.14,ghM,.5*d,.35,.1,g);a.rotation.z=.6*d;a.castShadow=false});[-1,1].forEach(d=>{const e=box(.08,.12,.02,M(0x101020),.12*d,1,.33,g);e.castShadow=false});ghosts.push({g,cx:gx+R(-10,10),cz:gz+R(2,20),r:R(2,5),ph:rnd()*6,sp:R(.15,.3)})}
+  let gk=0;anims.push((t,dt)=>{const cp=cam.position;if((cp.x-gx)**2+(cp.z-gz)**2>120*120)return;gk+=((isNight?1:0)-gk)*Math.min(1,dt);
+    wispM.color.setRGB(.6+.4*gk,.85,1);WL.intensity=gk*1.4;ghM.opacity=gk*.42;fogM.opacity=.12+gk*.16;
+    wisps.forEach(o=>{const a=t*o.sp+o.ph;const x=o.cx+Math.sin(a)*o.r,z=o.cz+Math.cos(a*1.3)*o.r;o.w.position.set(x,at2(x,z)+1.2+Math.sin(t*1.7+o.ph)*.5,z);o.w.scale.setScalar((.6+.4*gk)*(.8+.2*Math.sin(t*5+o.ph)))});
+    ghosts.forEach(o=>{o.g.visible=gk>.05;const a=t*o.sp+o.ph;const x=o.cx+Math.sin(a)*o.r,z=o.cz+Math.cos(a)*o.r;o.g.position.set(x,at2(x,z)+1.4+Math.sin(t*1.2+o.ph)*.25,z);o.g.rotation.y=a+Math.PI/2});
+    fogs.forEach((f,i)=>f.position.x+=Math.sin(t*.1+i)*.003)})}
+REGIONS.unshift(['Eski mezarlık',GY[0],GY[1]+8,24]);
+
+/* ---------- the port grows up: a merchant ship at the pier, dock workers, gulls ---------- */
+{const dx=LAKE[0]-HB[0],dz=LAKE[1]-HB[1],l=Math.hypot(dx,dz),ux=dx/l,uz=dz/l,ry=Math.atan2(ux,uz),px=-uz,pz=ux;
+  const PIER_Y=WATER_Y+1.1+.15;const pierC=[HB[0]+ux*11,HB[1]+uz*11];
+  const onPier=(x,z)=>{const rx=x-pierC[0],rz=z-pierC[1],a=rx*ux+rz*uz,b=rx*px+rz*pz;return(Math.abs(a)<11.5&&Math.abs(b)<1.6)||(a>8&&a<11.5&&Math.abs(b)<4)};
+  SURF.push((x,z)=>onPier(x,z)?PIER_Y:null);DECKS.push((x,z)=>onPier(x,z)?PIER_Y:null);
+  const L2W=(a,b)=>[HB[0]+ux*a+px*b,HB[1]+uz*a+pz*b];
+  // the ship, alongside the pier
+  const sg=new THREE.Group();const[sx,sz]=L2W(12,-5.2);sg.position.set(sx,WATER_Y,sz);sg.rotation.y=ry;S.add(sg);const Hl=M(0x6a4428,woodT),Hd=M(0x8a6040,woodT),G=GUILDS[3];
+  box(3.6,1.6,13,Hl,0,.1,0,sg);box(4.6,1.6,14.4,Hl,0,1.4,0,sg);box(4.4,.2,14,Hd,0,2.2,0,sg);{const b=put(new THREE.ConeGeometry(2.3,4,4),Hl,0,1.3,8.8,sg);b.rotation.x=Math.PI/2;b.rotation.y=Math.PI/4;b.scale.set(1,1,.45)}
+  box(4.6,2.4,3.4,Hd,0,3.4,-5.6,sg);box(4.8,.3,3.6,M(0x5a3a22,woodT),0,4.7,-5.6,sg);for(let k=-1;k<=1;k++)box(.6,.6,.1,M(0xffc060),k*1.4,3.6,-3.88,sg);
+  box(4.62,.3,14.4,M(0xd8b048),0,2.05,0,sg);for(let k=-4;k<=4;k+=2)[-1,1].forEach(s=>box(.1,.4,.6,M(0x1a1a1e),2.32*s,1.5,k,sg));
+  const sails=[];[[3,11,3.8],[-1.6,9,3.2]].forEach(([z,h,w])=>{cyl(.14,.18,h,M(0x5a3c22),0,2.2+h/2,z,sg,6);[.62,.3].forEach((f,k)=>{box(w+.4,.12,.12,M(0x5a3c22),0,2.2+h*f+1.2,z,sg);
+    const s=put(new THREE.PlaneGeometry(w,h*.28,3,3),new THREE.MeshPhongMaterial({map:k?null:bannerTex(G),color:k?0xefe4c8:0xffffff,side:THREE.DoubleSide,flatShading:true,shininess:0}),0,2.2+h*f-.2,z+.12,sg);sails.push(s)});
+    guildBanner(G,0,2.2+h+.4,z-.5,Math.PI/2,.7,1)});
+  {const gp=box(1,.1,3.6,Hd,0,0,0);gp.userData.noCol=1;const[a,b]=L2W(12,-2.7);gp.position.set(a,(PIER_Y+WATER_Y+2.3)/2,b);gp.rotation.y=ry+Math.PI/2;gp.rotation.x=.18}
+  anims.push(t=>{sg.position.y=WATER_Y+Math.sin(t*.9)*.08;sg.rotation.z=Math.sin(t*.7)*.025;sails.forEach((s,i)=>s.rotation.y=Math.sin(t*.8+i)*.05)});
+  // warehouse, crates, a crane at the end of the pier
+  const[wx,wz]=L2W(-9,7);{const g=new THREE.Group();g.position.set(wx,H(wx,wz),wz);g.rotation.y=ry;S.add(g);box(8,4,6,M(0xffffff,rep(plasterT,3,1.6)),0,2,0,g);prism(8.6,6.8,2.4,M(0xffffff,rep(tileT,3,2)),0,4,0,g);
+    box(2.4,2.8,.15,M(0x3a2a1e,woodT),0,1.4,3.05,g);signBoard('倉庫',100,2,0,3.5,3.15,g)}
+  for(let i=0;i<9;i++){const a=R(-6,6),b=R(-1,1)+(i%2?3.2:-3.2);const[x,z]=L2W(a-12,b+7);const c=box(1,1,1,M(0xffffff,woodT),x,H(x,z)+.5+(i>6?1:0),z);c.rotation.y=R(0,1)}
+  {const[x,z]=L2W(19,2.6),y=PIER_Y;const g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=ry;S.add(g);box(.4,6,.4,M(0x5a3c22,woodT),0,3,0,g);const arm=pivot(g,0,5.8,0);box(.3,.3,5,M(0x5a3c22,woodT),0,0,-1.6,arm);
+    const rope=pivot(arm,0,0,-3.8);box(.04,2.4,.04,M(0xa8844c),0,-1.2,0,rope);box(.9,.8,.9,M(0xffffff,woodT),0,-2.8,0,rope);anims.push(t=>{arm.rotation.y=Math.sin(t*.2)*1.1;rope.rotation.x=Math.sin(t*1.1)*.12})}
+  // dock workers hauling crates between the ship and the warehouse
+  const DP=[L2W(12,0),L2W(1,0),L2W(-3,1.5),L2W(-6,4.2)].map(([x,z])=>[x,z]);
+  for(let i=0;i<5;i++)npc(folk({path:outBack(DP),sp:R(.8,1),d:R(0,40),lat:R(-.5,.5),crate:i%2===0,hat:'band',c:{skin:pick(SKINS),hair:pick(HAIRS),legs:0x3a3a4a,top:pick([0xa86a3a,0x6a8aa8,0xd8d0c0]),hat:0x8a3a2a,belt:0x4a2c18}}));
+  [[13,-1],[14.5,-1.2]].forEach(([a,b])=>{const[x,z]=L2W(a,b);npc(adv('sword',G,{at:[x,z],face:ry+Math.PI/2,idle:true,y:PIER_Y,tag:{name:'船長 Hook',guild:G,col:'#ffd860',npc:true}}))});
+  // more of a town
+  [[-52,82],[-50,95],[-96,60],[-78,64]].forEach(([x,z],i)=>house(x,z,{ry:Math.atan2(LAKE[0]-x,LAKE[1]-z),w:R(4.4,5.4),d:R(3.6,4.4),h:R(2.6,3),two:i%2===0,tile:i%2===1,chim:i===2}));
+  chat(-60,88,3,null,true);npc(folk({at:[-58,84],face:2,idle:true,basket:true,tag:{name:'魚屋 Uo',col:'#ffd860',npc:true}}))}
+
+/* ---------- birds, gulls, butterflies, falling leaves ---------- */
+const BIRDS=[];function bird(col,s){const g=new THREE.Group();g.userData.dyn=1;S.add(g);const C=M(col);box(.3*s,.25*s,.8*s,C,0,0,0,g);box(.2*s,.2*s,.25*s,C,0,.08*s,.45*s,g);
+  const w=[-1,1].map(d=>{const p=pivot(g,.12*s*d,.05*s,0);box(1*s,.05*s,.4*s,C,.5*s*d,0,0,p);return p});g.traverse(o=>{if(o.isMesh)o.castShadow=false});return{g,w}}
+const FLOCKS=[[2,10,130,45,.05],[60,140,110,55,-.04],[-110,-30,140,60,.035],[-20,-150,120,70,-.03]].map(([cx,cz,r,h,sp])=>{const b=[];for(let i=0;i<7;i++){const o=bird(0x2a2a30,1.4);o.off=[(i%2?1:-1)*Math.ceil(i/2)*2.2,-(Math.ceil(i/2))*1.8];o.ph=rnd()*6;b.push(o)}return{cx,cz,r,h,sp,b,a:rnd()*6}});
+const GULLS=[];for(let i=0;i<6;i++){const o=bird(0xf0f0ec,1);o.r=R(8,22);o.h=R(9,16);o.a=R(0,6);o.sp=R(.2,.4)*(i%2?1:-1);GULLS.push(o)}
+const BUT=[];[[2,18,8],[GP[0],GP[1],8],[-140,30,20],[5,205,30],[80,100,25],[-122,-70,10],[31,11,10]].forEach(([x,z,r])=>{for(let i=0;i<6;i++){const g=new THREE.Group();g.userData.dyn=1;S.add(g);
+  const c=pick([0xffe070,0xff9ad0,0x9ad8ff,0xffffff,0xff8a4a]),m=new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide});const w=[-1,1].map(d=>{const p=pivot(g,0,0,0);const q=put(new THREE.PlaneGeometry(.22,.18),m,.11*d,0,0,p);q.rotation.x=-Math.PI/2;q.castShadow=false;return p});
+  BUT.push({g,w,cx:x+R(-r,r),cz:z+R(-r,r),r:R(1,3),ph:rnd()*6,sp:R(.4,.9)})}});
+const LN=180,leaves=new THREE.InstancedMesh(new THREE.PlaneGeometry(.2,.14),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide}),LN);leaves.frustumCulled=false;leaves.userData.dyn=1;S.add(leaves);
+const LV=[];{const c=new THREE.Color();for(let i=0;i<LN;i++){LV.push([R(-18,18),R(0,12),R(-18,18),rnd()*6]);leaves.setColorAt(i,c.setHex(pick([0xe0902a,0xd8b030,0x8ab040,0xc8582a,0x6a9a3a])))}leaves.instanceColor.needsUpdate=true}
+let leafK=0,leafTick=0;
+anims.push((t,dt)=>{const cp=cam.position,day=!isNight&&!wet;
+  FLOCKS.forEach(f=>{f.a+=f.sp*dt;const fx=f.cx+Math.cos(f.a)*f.r,fz=f.cz+Math.sin(f.a)*f.r,dx=-Math.sin(f.a)*Math.sign(f.sp),dz=Math.cos(f.a)*Math.sign(f.sp),ry=Math.atan2(dx,dz);
+    f.b.forEach(o=>{const ox=o.off[0],oz=o.off[1];o.g.position.set(fx+Math.cos(ry)*ox+Math.sin(ry)*oz,f.h+Math.sin(t+o.ph)*.6,fz-Math.sin(ry)*ox+Math.cos(ry)*oz);o.g.rotation.y=ry;const fl=Math.sin(t*7+o.ph)*.6;o.w[0].rotation.z=fl;o.w[1].rotation.z=-fl;o.g.visible=!isNight})});
+  GULLS.forEach(o=>{o.a+=o.sp*dt;o.g.position.set(HB[0]-12+Math.cos(o.a)*o.r,o.h+Math.sin(t*.7+o.r)*1.2,HB[1]+10+Math.sin(o.a)*o.r);o.g.rotation.y=Math.atan2(-Math.sin(o.a)*Math.sign(o.sp),Math.cos(o.a)*Math.sign(o.sp));const fl=Math.sin(t*4+o.r)*.5;o.w[0].rotation.z=fl;o.w[1].rotation.z=-fl});
+  BUT.forEach(b=>{const dd=(b.cx-cp.x)**2+(b.cz-cp.z)**2;b.g.visible=day&&dd<60*60;if(!b.g.visible)return;const a=t*b.sp+b.ph,x=b.cx+Math.sin(a)*b.r,z=b.cz+Math.cos(a*1.4)*b.r;b.g.position.set(x,gy(x,z)+.8+Math.sin(t*2+b.ph)*.5,z);b.g.rotation.y=a;const f=Math.sin(t*22+b.ph)*.9;b.w[0].rotation.z=f;b.w[1].rotation.z=-f});
+  if(leafTick++%30===0){const h=Hg(cp.x,cp.z);leafK=clamp((forestDensity(cp.x,cp.z,h)-.25)/.4,0,1)*(1-inK)}
+  leaves.visible=leafK>.02;if(leaves.visible){const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();const n=Math.floor(LN*leafK);
+    for(let i=0;i<LN;i++){const L=LV[i];L[1]-=dt*.9;if(L[1]<-1.5){L[1]=R(8,12);L[0]=R(-18,18);L[2]=R(-18,18)}const s=i<n?1:0;
+      m4.compose(v.set(cp.x+L[0]+Math.sin(t*1.3+L[3])*1.2,cp.y-1.8+L[1],cp.z+L[2]+Math.cos(t+L[3])*.8),q.setFromEuler(e.set(t*2+L[3],t+L[3],t*1.5)),sc.set(s,s,s));leaves.setMatrixAt(i,m4)}leaves.instanceMatrix.needsUpdate=true}});
+
+/* ---------- talk to people: click someone and they say something ---------- */
+const LINES={adv:['Bugün 3. katı geçtik!','Boss odasının önünde sıra var, erken git.','Kılıcımı 鍛冶屋\'ya bileylettim.','Parti arıyoruz, şifacı lazım!','Lav Devi\'nin son barında öfkeleniyor, dikkat.','Hanın güveci harika, denemelisin.','Gece mezarlıkta ışıklar görmüşler…','転移門 ile kale kasabasına geçeceğim.','Kurtlar orman yolunda sürüyle geziyor.','Lonca salonunda büyük bir baskın planlanıyor.','Dün bir slime\'a yenildim, kimseye söyleme.','Yeni zırhımı 防具屋\'dan aldım!'],
+  folk:['Taze elmalar! Taze ekmek!','Maceracılar yine çamur getirmiş…','Yağmur yağacak gibi.','Kızım lonca kâtibi olmak istiyor.','Gece kapıları kapalı tutuyoruz.','Liman gemisi bugün kumaş getirmiş.','Değirmenler bu yıl iyi döndü.'],
+  inn:['Bir oda mı? Gecesi 30 altın.','Ateşin yanına otur, ısın biraz.','Bu ezgiyi titanların şarkısından derledim.','Bir bardak daha!']};
+const bubble=document.getElementById('bubble');let bubW=null,bubT=0;const bv=new THREE.Vector3();
+const walkerOf=new Map();walkers.forEach(w=>walkerOf.set(w.g,w));
+function talkAt(ndcV){rc.setFromCamera(ndcV,cam);const objs=[];walkers.forEach(w=>{if(w.g.visible&&w.g.position.distanceToSquared(cam.position)<30*30)objs.push(w.g)});
+  const hit=rc.intersectObjects(objs,true).find(h=>!h.object.isSprite);if(!hit)return false;let o=hit.object;while(o&&!walkerOf.has(o))o=o.parent;if(!o)return false;const w=walkerOf.get(o);
+  const pool=LINES[w.kind]||LINES.adv;bubble.textContent=pick(pool);bubble.style.display='block';bubW=w;bubT=4.5;if(SND.on)SND.ping(R(500,700),.05,.12,'sine',R(800,1000));return true}
+anims.push((t,dt)=>{if(!bubW)return;bubT-=dt;if(bubT<=0||!bubW.g.visible){bubble.style.display='none';bubW=null;return}bv.copy(bubW.g.position);bv.y+=(bubW.L+2.3)*bubW.g.scale.y+(bubW.sit?-.4:0);bv.project(cam);
+  if(bv.z>1){bubble.style.display='none';return}bubble.style.display='block';const r=ren.domElement.getBoundingClientRect();bubble.style.left=(r.left+(bv.x*.5+.5)*r.width)+'px';bubble.style.top=(r.top+(-bv.y*.5+.5)*r.height)+'px'});
+
+PLACES.push(['Han (içi)',-9.8,24.2,faceTo(-9.8,24.2,-13.4,26.8),.0,INN.F],['Lonca salonu',HALL.x+3.2,HALL.z-.5,faceTo(HALL.x+3.2,HALL.z-.5,HALL.x-3,HALL.z+1),.0,HALL.y],['Pazar sokağı',15.5,11,faceTo(15.5,11,40,11),.05],['Düello alanı',DU[0]+2,DU[1]+9,faceTo(DU[0]+2,DU[1]+9,DU[0],DU[1]),-.08],
+  ['Eski mezarlık',GY[0]+4,GY[1]+27,faceTo(GY[0]+4,GY[1]+27,GY[0],GY[1]+4),.06],['Liman gemisi',HB[0]+2,HB[1]-4,faceTo(HB[0]+2,HB[1]-4,LAKE[0],LAKE[1]),.05],['Boss kapısı (4. Kat)',240,-219,0,.05,BOSS.F],['Boss arenası',240,-236,0,.12,BOSS.F]);
 /* ---------- light ---------- */
 const hemi=new THREE.HemisphereLight(0xcfe2ff,0x6a5a40,.55);S.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,.95);sun.position.set(18,30,26);sun.target.position.set(2,0,10);S.add(sun,sun.target);
@@ -1206,7 +1596,7 @@ const end=()=>{drag=null};cv.addEventListener('pointercancel',end);
 const rc=new THREE.Raycaster(),ndc=new THREE.Vector2();let goal=null,stuck=0;
 const goalRing=new THREE.Mesh(new THREE.RingGeometry(.5,.8,16),new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));goalRing.rotation.x=-Math.PI/2;S.add(goalRing);
 cv.addEventListener('pointerup',e=>{const wasClick=drag&&!moved;drag=null;if(!wasClick)return;const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));
-  rc.setFromCamera(ndc,cam);const hit=rc.intersectObjects(walkMeshes,false)[0];if(!hit||hit.distance>320)return;goal=[hit.point.x,hit.point.z];goalRing.position.set(hit.point.x,hit.point.y+.12,hit.point.z);goalRing.material.opacity=.9;hint.style.opacity=0});
+  if(talkAt(ndc))return;rc.setFromCamera(ndc,cam);const hit=rc.intersectObjects(walkMeshes,false)[0];if(!hit||hit.distance>320)return;goal=[hit.point.x,hit.point.z];goalRing.position.set(hit.point.x,hit.point.y+.12,hit.point.z);goalRing.material.opacity=.9;hint.style.opacity=0});
 addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;const k=e.key.toLowerCase();keys[k]=true;if(k.startsWith('arrow')||k===' ')e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
 function hold(id,k){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>{keys[k]=false}))}
