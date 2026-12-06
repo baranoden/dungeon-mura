@@ -27,6 +27,12 @@ html,body{margin:0;height:100%;background:#0d0f14;color:var(--ink);font:15px/1.4
 .bar button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 10px rgba(255,154,58,.35)}
 .bar button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #msg{position:fixed;inset:0;display:grid;place-items:center;opacity:.8;pointer-events:none}
+.bar select{font:inherit;font-size:14px;min-height:40px;padding:0 8px;border-radius:9px;border:1px solid rgba(255,220,170,.2);background:#2a2218;color:var(--ink)}
+#mapBox{position:fixed;right:12px;bottom:12px;padding:6px;border-radius:12px;background:rgba(20,16,12,.78);border:1px solid rgba(255,220,170,.14);text-align:center}
+#map{display:block;width:180px;height:180px;image-rendering:pixelated;border-radius:6px}
+#where{font-size:13px;margin-top:4px}
+#hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);font-size:13px;padding:6px 12px;border-radius:9px;background:rgba(20,16,12,.7);transition:opacity 1s;pointer-events:none;white-space:nowrap}
+@media(max-width:600px){#map{width:120px;height:120px}#hint{display:none}}
 @media(max-width:600px){.bar h1{display:none}}
 </style>
 <div id="stage"></div>
@@ -37,9 +43,14 @@ html,body{margin:0;height:100%;background:#0d0f14;color:var(--ink);font:15px/1.4
   <button id="bPix">Piksel: 3</button>
   <button id="bLine" aria-pressed="true">Kontur</button>
   <button id="bL" aria-label="Sola dön">◀</button>
-  <button id="bHome">Zindana dön</button>
+  <button id="bF" aria-label="İleri yürü">▲</button>
+  <button id="bB" aria-label="Geri yürü">▼</button>
   <button id="bR" aria-label="Sağa dön">▶</button>
+  <select id="travel" aria-label="Işınlan"><option value="">Işınlan…</option></select>
+  <button id="bMap" aria-pressed="true">Harita</button>
 </div>
+<div id="mapBox"><canvas id="map" width="180" height="180"></canvas><div id="where">Zindan köyü</div></div>
+<div id="hint">W A S D / oklar: yürü · Shift: koş · Q E: dön · sürükle: etrafına bak</div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -55,7 +66,7 @@ const ren=new THREE.WebGLRenderer({antialias:false});
 ren.setPixelRatio(1);ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.BasicShadowMap;
 stage.appendChild(ren.domElement);
 const S=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(56,1,0.3,120);
+const cam=new THREE.PerspectiveCamera(56,1,0.3,700);
 const CAMP=new THREE.Vector3(1.4,1.8,15.6);let yaw=(+new URLSearchParams(location.search).get('yaw')||0)*Math.PI/180,yawT=yaw;const look=new THREE.Vector3();
 
 /* ---------- textures ---------- */
@@ -111,11 +122,53 @@ const cyl=(rt,rb,h,mat,x,y,z,p,seg=8)=>put(new THREE.CylinderGeometry(rt,rb,h,se
 const ball=(r,mat,x,y,z,p,det=0)=>put(new THREE.IcosahedronGeometry(r,det),mat,x,y,z,p);
 const puffs=[];function smoke(x,y,z,n){for(let i=0;i<n;i++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(.35,0),new THREE.MeshBasicMaterial({color:0xd8d4cc,transparent:true,opacity:.6,depthWrite:false}));S.add(m);puffs.push({m,t:i/n,x,y,z})}}
 let hammerArm=null,forgeL=null;
+/* ---------- the wide world: height field, water ---------- */
+const VX=2,VZ=10;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,k)=>a+(b-a)*k;
+const sm=(e0,e1,x)=>{const t=clamp((x-e0)/(e1-e0),0,1);return t*t*(3-2*t)};
+const hash=(i,j)=>{let h=Math.imul(i,374761393)+Math.imul(j,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967296};
+const vnoise=(x,z)=>{const i=Math.floor(x),j=Math.floor(z),fx=x-i,fz=z-j,u=fx*fx*(3-2*fx),v=fz*fz*(3-2*fz);const a=hash(i,j),b=hash(i+1,j),c=hash(i,j+1),d=hash(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const fbm=(x,z)=>{let s=0,a=.5,f=1;for(let o=0;o<4;o++){s+=a*vnoise(x*f,z*f);f*=2.03;a*=.5}return s};
+function polyline(pts,n){const c=new THREE.CatmullRomCurve3(pts.map(([x,z])=>new THREE.Vector3(x,0,z)));return c.getSpacedPoints(n).map(v=>[v.x,v.z])}
+function distTo(line,x,z){let best=1e9;for(let i=0;i<line.length-1;i++){const[ax,az]=line[i],[bx,bz]=line[i+1];const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;let k=((x-ax)*dx+(z-az)*dz)/l;k=clamp(k,0,1);const ex=ax+dx*k-x,ez=az+dz*k-z,d=ex*ex+ez*ez;if(d<best)best=d}return Math.sqrt(best)}
+const RIVER=polyline([[95,-230],[86,-140],[70,-70],[56,-20],[52,10],[50,45],[36,82],[4,108],[-45,118],[-85,114]],160);
+const LAKE=[-115,115,40];const WATER_Y=-1.2;
+function H(x,z){const dv=Math.hypot(x-VX,z-VZ);
+  let h=(fbm(x*.011+7.3,z*.011+3.1)-.42)*30+(fbm(x*.05+1,z*.05+9)-.45)*4;h=h<0?h*.1+.3:h+.3;
+  h+=sm(-45,-150,z)*(26+fbm(x*.02,z*.02)*52);
+  h=mix(h,h*.18+1,sm(80,38,Math.hypot(x-80,z-100)));
+  h=mix(h,h*.2+.6,sm(80,36,Math.hypot(x+145,z-25)));
+  h*=sm(42,82,dv);
+  h=mix(h,0,sm(34,20,Math.hypot(x-73.4,z-12)));
+  h=mix(h,-6,sm(LAKE[2]+14,LAKE[2]-6,Math.hypot(x-LAKE[0],z-LAKE[1])));
+  h=mix(h,-3.6,sm(11,4,distTo(RIVER,x,z)));
+  return h}
+const WORLD=640,SEG=200;
+const terrain=(()=>{const g=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);g.rotateX(-Math.PI/2);g.translate(VX,0,VZ);
+  const p=g.attributes.position,col=new Float32Array(p.count*3),c=new THREE.Color();
+  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=H(x,z);p.setY(i,h);const n=fbm(x*.08,z*.08);
+    if(h<WATER_Y+.9)c.setHex(0xc8b48a);else if(h>36)c.setHex(0xeef2f6);else if(h>20)c.setHex(n>.5?0x8a8a7e:0x7a7c70);
+    else c.setHex(n>.62?0x6a9a48:n>.42?0x5e8c3e:0x4e7a34);col.set([c.r,c.g,c.b],i*3)}
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:0,specular:0}));m.receiveShadow=true;S.add(m);return m})();
+const waterT=tex(32,32,(g,w,h)=>{g.fillStyle='#3f7fb0';g.fillRect(0,0,w,h);for(let i=0;i<26;i++){g.fillStyle=rnd()<.5?'#6aa6d4':'#5592c4';g.fillRect(rnd()*w|0,rnd()*h|0,3+(rnd()*4|0),1)}g.fillStyle='#bfe0f4';for(let i=0;i<5;i++)g.fillRect(rnd()*w|0,rnd()*h|0,2,1)},[1,1]);
+const waterMat=new THREE.MeshPhongMaterial({map:waterT,shininess:30,specular:0x223344,flatShading:true});
+function ribbon(line,width,y,mat,lift){const pos=[],uv=[],idx=[];let acc=0;
+  for(let i=0;i<line.length;i++){const[x,z]=line[i],[nx,nz]=line[Math.min(i+1,line.length-1)],[px,pz]=line[Math.max(i-1,0)];let dx=nx-px,dz=nz-pz;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+    if(i)acc+=Math.hypot(x-line[i-1][0],z-line[i-1][1]);
+    for(const s of[-1,1]){const ex=x-dz*width/2*s,ez=z+dx*width/2*s;pos.push(ex,y==null?Math.max(H(ex,ez),WATER_Y+.4)+lift:y,ez);uv.push(s<0?0:1,acc/width)}
+    if(i){const a=(i-1)*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat);m.receiveShadow=true;S.add(m);return m}
+waterT.wrapS=waterT.wrapT=THREE.RepeatWrapping;
+ribbon(RIVER,13,WATER_Y,waterMat);
+{const lk=put(new THREE.CircleGeometry(LAKE[2]+8,48),waterMat,LAKE[0],WATER_Y,LAKE[1]);lk.rotation.x=-Math.PI/2;lk.castShadow=false}
+
 
 /* ---------- sky + ground ---------- */
 const skyMat=new THREE.MeshBasicMaterial({map:skyDay});
-skyMat.side=THREE.BackSide;skyMat.fog=false;const sky=new THREE.Mesh(new THREE.SphereGeometry(110,24,12),skyMat);sky.position.set(1.4,0,15.6);S.add(sky);
-S.fog=new THREE.Fog(0xbcd6ea,55,160);
+skyMat.side=THREE.BackSide;skyMat.fog=false;const sky=new THREE.Mesh(new THREE.SphereGeometry(560,24,12),skyMat);sky.position.set(1.4,0,15.6);S.add(sky);
+S.fog=new THREE.Fog(0xbcd6ea,90,430);
 
 
 /* ---------- the cliff ---------- */
@@ -285,9 +338,7 @@ function house(x,z,o){const g=new THREE.Group();g.position.set(x,0,z);g.rotation
   if(o.lamp){box(.06,.5,.06,M(0x222),w/2-.4,top-.3,d/2+.5,g);const l=box(.3,.4,.3,glowM(0xffb050),w/2-.4,top-.9,d/2+.5,g)}
   return g}
 // ground: grass everywhere, a paved square, a dirt road out of the gate
-const grass=put(new THREE.PlaneGeometry(320,320),M(0xffffff,rep(grassT,80,80)),0,-.02,0);grass.rotation.x=-Math.PI/2;grass.castShadow=false;
-const square=put(new THREE.CircleGeometry(27,40),M(0xffffff,rep(cobT,22,22)),2,0,8);square.rotation.x=-Math.PI/2;square.castShadow=false;
-const road=put(new THREE.PlaneGeometry(4.5,60),M(0xffffff,rep(dirtT,2,26)),CX,.01,62);road.rotation.x=-Math.PI/2;road.castShadow=false;
+const square=put(new THREE.CircleGeometry(27,40),M(0xffffff,rep(cobT,22,22)),2,.03,8);square.rotation.x=-Math.PI/2;square.castShadow=false;
 
 // WEST: the smithy, open toward the square
 {const g=new THREE.Group();g.position.set(-12.5,0,14);g.rotation.y=Math.PI/2;S.add(g);
@@ -335,7 +386,43 @@ const lampLs=[];[[-6,17],[8.5,20],[-1.5,28.5],[4.6,28.5],[9,10.5]].forEach(([x,z
   box(.34,.44,.34,M(0x2a2420),x+.4,2.7,z);box(.24,.32,.36,glowM(0xffc060),x+.4,2.7,z);const L=new THREE.PointLight(0xffa850,0,7,2);L.position.set(x+.4,2.6,z);S.add(L);lampLs.push(L)});
 // trees and hills all around (not in front of the cliff)
 for(let i=0;i<46;i++){const a=R(0,Math.PI*2),r=R(25,40),x=CX+Math.sin(a)*r,z=CZ+Math.cos(a)*r;if(z<0)continue;if(Math.abs(x-CX)<4&&z>30)continue;tree(x,R(3.5,5),z,R(.9,1.5))}
-for(let i=0;i<26;i++){const a=i/26*Math.PI*2,x=CX+Math.sin(a)*R(62,75),z=CZ+Math.cos(a)*R(62,75);if(z<-10||(x>45&&Math.abs(z-12)<34))continue;const h=ball(R(9,16),M([0x6a9a58,0x5a8a50,0x7aa868][i%3]),x,R(-4,0),z,null,1);h.scale.y=.45}
+
+/* ---------- roads, bridges, the forests of the world ---------- */
+const ROADS=[
+  polyline([[1.4,32],[2,62],[7,100],[13,150],[8,200],[0,250]],90),
+  polyline([[14,11],[32,11],[50,11],[60,11]],30),
+  polyline([[-17,14],[-42,18],[-82,26],[-122,28],[-165,24]],70),
+  polyline([[-27,9],[-46,-16],[-82,-54],[-122,-92]],60),
+  polyline([[9,27],[30,48],[52,70],[76,93],[102,116]],60),
+  polyline([[-8,29],[-30,50],[-58,76],[-84,94]],40)];
+const roadMat=M(0xffffff,rep(dirtT,1,1));
+ROADS.forEach(r=>ribbon(r,4.4,null,roadMat,.07));
+const nearRoad=(x,z,d)=>ROADS.some(r=>distTo(r,x,z)<d);
+// stone bridges wherever a road meets the river
+function bridge(x,z,ang){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ang;S.add(g);const St=M(0xb8b4a2,rockT);
+  box(5,.5,18,St,0,1,0,g);[-2.3,2.3].forEach(d=>{box(.3,.8,18,St,d,1.5,0,g);for(let k=-8;k<=8;k+=4)box(.45,1.2,.45,St,d,1.5,k,g)});
+  const a=put(new THREE.TorusGeometry(5,.7,4,14,Math.PI),St,0,-1.4,0,g);a.rotation.y=Math.PI/2;
+  [-7.5,7.5].forEach(k=>box(4.6,3,1.4,St,0,-1,k,g));return g}
+ROADS.forEach(r=>{for(let i=1;i<r.length;i++){const[x,z]=r[i];if(distTo(RIVER,x,z)<2.5){const[px,pz]=r[i-1];bridge(x,z,Math.atan2(x-px,z-pz));break}}});
+// forests: instanced so there can be thousands
+const forestDensity=(x,z,h)=>{if(h>27||h<WATER_Y+1.2)return 0;let d=.22;d=mix(d,1,sm(110,40,Math.hypot(x-5,z-205)));d+=sm(-40,-90,z)*.35;
+  d*=1-.92*sm(70,40,Math.hypot(x-80,z-100));d*=1-.95*sm(70,40,Math.hypot(x+145,z-25));return d};
+const trees=(()=>{const N=2600,mx=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
+  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.28,.42,3,5),M(0x5a4030),N),round=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.9,0),M(0xffffff),N),pine=new THREE.InstancedMesh(new THREE.ConeGeometry(1.8,5.2,6),M(0xffffff),N);
+  let nt=0,nr=0,np=0,tries=0;const ph=new THREE.Vector3(),sc=new THREE.Vector3();
+  while(nt<N&&tries<60000){tries++;const x=R(-310,314),z=R(-310,330);const h=H(x,z);
+    if(Math.hypot(x-VX,z-VZ)<46||Math.hypot(x-73.4,z-12)<32||Math.hypot(x-LAKE[0],z-LAKE[1])<LAKE[2]+10||distTo(RIVER,x,z)<9||nearRoad(x,z,7))continue;
+    if(rnd()>forestDensity(x,z,h))continue;const s=R(.8,1.5);
+    q.setFromAxisAngle(new THREE.Vector3(0,1,0),R(0,6.3));mx.compose(ph.set(x,h+1.4*s,z),q,sc.set(s,s,s));trunk.setMatrixAt(nt++,mx);
+    const isPine=z<-40||h>12||rnd()<.3;mx.compose(ph.set(x,h+(isPine?4.4:4.1)*s,z),q,sc.set(s,s*(isPine?1:R(.85,1.15)),s));
+    if(isPine){pine.setMatrixAt(np,mx);pine.setColorAt(np++,c.setHex([0x2f5a34,0x3a6a3c,0x2a4e30][np%3]))}
+    else{round.setMatrixAt(nr,mx);round.setColorAt(nr++,c.setHex([0x4c7a34,0x5f9440,0x3e6a2c,0x6aa44a][nr%4]))}}
+  trunk.count=nt;round.count=nr;pine.count=np;[trunk,round,pine].forEach(m=>{m.castShadow=m.receiveShadow=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;S.add(m)});
+  return{nt,nr,np}})();
+// regions, for the map label and the travel menu
+const REGIONS=[['Zindan köyü',VX,VZ,46],['Efsanevi kale',73,12,36],['Titan ovası',80,100,62],['Fısıldayan orman',5,205,95],['Göl ve liman',LAKE[0],LAKE[1],62],['Tarlalar',-145,25,70],['Sihir akademisi',-122,-92,55]];
+const regionAt=(x,z)=>{for(const r of REGIONS)if(Math.hypot(x-r[1],z-r[2])<r[3])return r[0];return z<-70?'Ejderha dağları':'Vahşi doğa'};
+const PLACES=[['Köy meydanı',1.4,15.6,0],['Kale köprüsü',42,11,-Math.PI/2],['Titan ovası',58,74,-2.4],['Orman yolu',7,135,Math.PI],['Göl kıyısı',-70,86,2.4],['Tarlalar',-92,27,Math.PI/2],['Akademi yolu',-62,-34,.75],['Dağ eteği',44,-22,0,.22]];
 
 /* ---------- life: walkers, a cat, a dragon, a titan ---------- */
 function loop(pts){const seg=[];let tot=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);seg.push([a,b,l]);tot+=l}return{seg,tot}}
@@ -409,6 +496,7 @@ const titan=(()=>{const x=CX+42,z=CZ+38,g=new THREE.Group();g.position.set(x,0,z
   [[2.8,8.6,0,1.4],[-3.2,8.4,.4,1.1],[0,11.6,0,1.3],[1.2,11.5,.3,.8]].forEach(([a,b,c,r],i)=>ball(r,i>1?Mo:Mo,a,b-(i>1?9.6:0),c,i>1?hd:tor));
   const tr=pivot(tor,-4.6,8.6,-.2);cyl(.18,.25,2.2,M(0x5a4030),0,1.1,0,tr);[[0,2.6,0,1],[.6,2.2,.3,.7],[-.5,2.3,-.2,.75]].forEach(([a,b,c,r])=>ball(r,M(0x4c7a34),a,b,c,tr));
   return{g,tor,hd}})();
+titan.g.position.y=H(titan.g.position.x,titan.g.position.z)-.3;
 
 /* ---------- the legendary castle on the eastern horizon ---------- */
 const slateT=tex(32,32,(g,w,h)=>{g.fillStyle='#2e4a78';g.fillRect(0,0,w,h);for(let y=0;y<h;y+=4)for(let x=(y/4%2)*3;x<w;x+=6){const v=R(-12,14)|0;g.fillStyle=`rgb(${58+v},${92+v},${148+v})`;g.fillRect(x,y,5,3)}});
@@ -475,7 +563,7 @@ const castle=(()=>{const x=CX+72,z=12,C=new THREE.Group();C.position.set(x,0,z);
 /* ---------- light ---------- */
 const hemi=new THREE.HemisphereLight(0xcfe2ff,0x6a5a40,.55);S.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,.95);sun.position.set(18,30,26);sun.target.position.set(2,0,10);S.add(sun,sun.target);
-sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:1,far:120});sun.shadow.bias=-.0008;
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-60,right:60,top:60,bottom:-60,near:1,far:160});sun.shadow.bias=-.0008;
 
 /* ---------- particles ---------- */
 const NE=60,ep=new Float32Array(NE*3),el=[];
@@ -515,12 +603,32 @@ addEventListener('resize',size);size();
 
 /* ---------- ui ---------- */
 let night=false;const mouse=null;
-let drag=null;const cv=ren.domElement;cv.style.touchAction='none';
-cv.addEventListener('pointerdown',e=>{drag=e.clientX;cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(drag==null)return;yawT+=(e.clientX-drag)*.006;drag=e.clientX});
+const Pl={x:CAMP.x,z:CAMP.z,y:CAMP.y};let pitch=.1+.24*Math.max(0,Math.cos(yaw))**2,pitchT=pitch,bob=0;
+const keys={};let drag=null;const cv=ren.domElement;cv.style.touchAction='none';
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;yawT+=(e.clientX-drag[0])*.006;pitchT=clamp(pitchT+(e.clientY-drag[1])*.004,-.7,.9);drag=[e.clientX,e.clientY]});
 const end=()=>{drag=null};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
-addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')yawT+=Math.PI/8;if(e.key==='ArrowRight'||e.key==='d')yawT-=Math.PI/8});
-document.getElementById('bL').onclick=()=>{yawT+=Math.PI/4};document.getElementById('bR').onclick=()=>{yawT-=Math.PI/4};document.getElementById('bHome').onclick=()=>{yawT=Math.round(yawT/(Math.PI*2))*Math.PI*2};
+addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;const k=e.key.toLowerCase();keys[k]=true;if(k.startsWith('arrow')||k===' ')e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+function hold(id,k){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(v=>b.addEventListener(v,()=>{keys[k]=false}))}
+hold('bF','w');hold('bB','s');hold('bL','arrowleft');hold('bR','arrowright');
+function teleport(p){Pl.x=p[1];Pl.z=p[2];Pl.y=Math.max(H(p[1],p[2]),WATER_Y)+1.8;yaw=yawT=p[3];pitch=pitchT=p[4]??(p===PLACES[0]?.34:.06)}
+const trv=document.getElementById('travel');PLACES.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p[0];trv.appendChild(o)});
+trv.onchange=()=>{if(trv.value!=='')teleport(PLACES[+trv.value]);trv.value='';cv.focus?.()};
+{const q=new URLSearchParams(location.search).get('at');if(q&&PLACES[+q])teleport(PLACES[+q])}
+const hint=document.getElementById('hint');setTimeout(()=>{hint.style.opacity=0},9000);
+/* minimap */
+const mapC=document.getElementById('map'),mctx=mapC.getContext('2d'),MS=180,MR=300,mapBase=document.createElement('canvas');mapBase.width=mapBase.height=MS;
+{const g=mapBase.getContext('2d'),img=g.createImageData(MS,MS);for(let py=0;py<MS;py++)for(let px=0;px<MS;px++){const wx=VX-MR+(px+.5)/MS*2*MR,wz=VZ-MR+(py+.5)/MS*2*MR,h=H(wx,wz);
+    let c=h<WATER_Y+.15?[70,130,180]:h>36?[236,240,244]:h>20?[130,130,118]:h<WATER_Y+.9?[200,180,138]:[86+h*2,140-h,62];const i=(py*MS+px)*4;img.data.set([c[0],c[1],c[2],255],i)}
+  g.putImageData(img,0,0);const W2=(x,z)=>[(x-VX+MR)/(2*MR)*MS,(z-VZ+MR)/(2*MR)*MS];
+  g.strokeStyle='#8a6a40';g.lineWidth=1.5;ROADS.forEach(r=>{g.beginPath();r.forEach(([x,z],i)=>{const[a,b]=W2(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()});
+  g.fillStyle='#e8c070';let[a,b]=W2(VX,VZ);g.fillRect(a-3,b-3,6,6);g.fillStyle='#e8e4dc';[a,b]=W2(73.4,12);g.fillRect(a-3,b-4,6,8)}
+const W2=(x,z)=>[(x-VX+MR)/(2*MR)*MS,(z-VZ+MR)/(2*MR)*MS];let mapOn=true,mapTick=0;const whereEl=document.getElementById('where');
+document.getElementById('bMap').onclick=e=>{mapOn=!mapOn;document.getElementById('mapBox').style.display=mapOn?'':'none';e.currentTarget.setAttribute('aria-pressed',mapOn)};
+function drawMap(){mctx.drawImage(mapBase,0,0);const[a,b]=W2(Pl.x,Pl.z);mctx.save();mctx.translate(a,b);mctx.rotate(-yaw);
+  mctx.fillStyle='rgba(255,240,200,.25)';mctx.beginPath();mctx.moveTo(0,0);mctx.lineTo(-14,-26);mctx.lineTo(14,-26);mctx.fill();
+  mctx.fillStyle='#ff5a3a';mctx.beginPath();mctx.moveTo(0,-6);mctx.lineTo(4,4);mctx.lineTo(-4,4);mctx.fill();mctx.restore();whereEl.textContent=regionAt(Pl.x,Pl.z)}
 const bN=document.getElementById('bNight'),bL=document.getElementById('bLine');
 bN.onclick=()=>{night=!night;bN.setAttribute('aria-pressed',night);bN.textContent=night?'Gündüz':'Gece';
   skyMat.map=night?skyNight:skyDay;skyMat.needsUpdate=true;sun.intensity=night?.14:.95;sun.color.set(night?0x8090d0:0xfff0d0);
@@ -533,8 +641,14 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clock=new THREE.Clock();
 msg.remove();
 function tick(){const dt=Math.min(clock.getDelta(),.05),t=reduce?1:clock.elapsedTime;
-  yaw+=(yawT-yaw)*Math.min(1,dt*6);const n=Math.max(0,Math.cos(yaw));const pitch=.1+.24*n*n;
-  cam.position.copy(CAMP);look.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).add(CAMP);cam.lookAt(look);
+  if(keys.arrowleft||keys.q)yawT+=dt*1.8;if(keys.arrowright||keys.e)yawT-=dt*1.8;
+  yaw+=(yawT-yaw)*Math.min(1,dt*8);pitch+=(pitchT-pitch)*Math.min(1,dt*8);
+  const fw=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),st=(keys.d?1:0)-(keys.a?1:0);
+  if(fw||st){const sp=keys.shift?22:7,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);Pl.x=clamp(Pl.x+(fx*fw+rx*st)*sp*dt,-300,300);Pl.z=clamp(Pl.z+(fz*fw+rz*st)*sp*dt,-300,318);bob+=dt*sp*1.3;hint.style.opacity=0}
+  Pl.y+=(Math.max(H(Pl.x,Pl.z),WATER_Y-.4)+1.8-Pl.y)*Math.min(1,dt*10);
+  cam.position.set(Pl.x,Pl.y+((fw||st)?Math.sin(bob)*.05:0),Pl.z);look.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).add(cam.position);cam.lookAt(look);
+  sky.position.copy(cam.position);{const sx=Math.round(Pl.x/8)*8,sz=Math.round(Pl.z/8)*8;sun.target.position.set(sx,0,sz);sun.position.set(sx+18,30,sz+26)}
+  waterT.offset.y=(t*.06)%1;if(mapOn&&(mapTick++%6===0))drawMap();
   if(hammerArm)hammerArm.rotation.x=-Math.abs(Math.sin(t*3.2))*1.3;if(forgeL)forgeL.intensity=(night?2.4:1.6)*(.85+.15*Math.sin(t*11)*Math.sin(t*4.3));
   const k=night?1.9:1;
   torches.forEach(o=>{const f=.85+.15*Math.sin(t*13+o.ph)*Math.sin(t*7.3+o.ph*2);o.f1.scale.set(1,f*1.1,1);o.f2.scale.set(1,f,1);o.L.intensity=1.4*k*f});
