@@ -220,7 +220,7 @@ box(1.9,.12,.3,M(0x2a2a2e),-8.2,.7,-2.4);box(1.9,.12,.3,M(0x2a2a2e),-8.2,2.1,-2.
 put(new THREE.TorusGeometry(.14,.04,4,8),M(0x3a3a40),-7.75,1.5,-2.32);
 // stairs into the dark
 [-4.85,-1.95].forEach(x=>box(.4,6.6,.3,M(0x7c806c,rockT),x,3.3,-2.55));box(3.3,.45,.35,M(0x7c806c,rockT),-3.4,6.55,-2.55);
-for(let i=0;i<7;i++)box(2.6,(i+1)*.42,.4,M(0xa09e88,rockT),-3.4,(i+1)*.21,-.1-i*.38);
+for(let i=0;i<7;i++)box(2.6,(i+1)*.42,.4,M(0xa09e88,rockT),-3.4,(i+1)*.21,-.1-i*.38).userData.noCol=1;
 box(.5,3.2,3,M(0x8c8e78,rockT),-4.95,1.6,-1.3);box(.5,3.2,3,M(0x8c8e78,rockT),-1.85,1.6,-1.3);
 // banner
 const banner=put(new THREE.PlaneGeometry(1.4,3,1,6),new THREE.MeshPhongMaterial({color:0x3e6e8a,flatShading:true,side:THREE.DoubleSide,shininess:0}),-11,4.4,-2.55);
@@ -423,13 +423,13 @@ ROADS.forEach(r=>{for(let i=1;i<r.length;i++){const[x,z]=r[i];if(distTo(RIVER,x,
 // forests: instanced so there can be thousands
 const forestDensity=(x,z,h)=>{if(h>27||h<WATER_Y+1.2)return 0;let d=.22;d=mix(d,1,sm(110,40,Math.hypot(x-5,z-205)));d+=sm(-40,-90,z)*.35;
   d*=1-.92*sm(70,40,Math.hypot(x-80,z-100));d*=1-.95*sm(70,40,Math.hypot(x+145,z-25));return d};
-const trees=(()=>{const N=2600,mx=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
+const TREECOL=[];const trees=(()=>{const N=2600,mx=new THREE.Matrix4(),q=new THREE.Quaternion(),c=new THREE.Color();
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.28,.42,3,5),M(0x5a4030),N),round=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.9,0),M(0xffffff),N),pine=new THREE.InstancedMesh(new THREE.ConeGeometry(1.8,5.2,6),M(0xffffff),N);
   let nt=0,nr=0,np=0,tries=0;const ph=new THREE.Vector3(),sc=new THREE.Vector3();
   while(nt<N&&tries<60000){tries++;const x=R(-310,314),z=R(-310,330);const h=H(x,z);
     if(Math.hypot(x-VX,z-VZ)<46||Math.hypot(x+22,z-212)<26||Math.hypot(x-36,z-190)<13||Math.hypot(x-34,z-230)<10||Math.hypot(x-73.4,z-12)<60||Math.hypot(x+122,z+92)<42||Math.hypot(x+73.5,z-87)<16||Math.hypot(x-LAKE[0],z-LAKE[1])<LAKE[2]+10||distTo(RIVER,x,z)<9||nearRoad(x,z,7))continue;
     if(rnd()>forestDensity(x,z,h))continue;const s=R(.8,1.5);
-    q.setFromAxisAngle(new THREE.Vector3(0,1,0),R(0,6.3));mx.compose(ph.set(x,h+1.4*s,z),q,sc.set(s,s,s));trunk.setMatrixAt(nt++,mx);
+    q.setFromAxisAngle(new THREE.Vector3(0,1,0),R(0,6.3));mx.compose(ph.set(x,h+1.4*s,z),q,sc.set(s,s,s));trunk.setMatrixAt(nt++,mx);TREECOL.push([x,z,h,s]);
     const isPine=z<-40||h>12||rnd()<.3;mx.compose(ph.set(x,h+(isPine?4.4:4.1)*s,z),q,sc.set(s,s*(isPine?1:R(.85,1.15)),s));
     if(isPine){pine.setMatrixAt(np,mx);pine.setColorAt(np++,c.setHex([0x2f5a34,0x3a6a3c,0x2a4e30][np%3]))}
     else{round.setMatrixAt(nr,mx);round.setColorAt(nr++,c.setHex([0x4c7a34,0x5f9440,0x3e6a2c,0x6aa44a][nr%4]))}}
@@ -818,8 +818,17 @@ PLACES.push(['Sihir akademisi',AC[0]+4,AC[1]+26,faceTo(AC[0]+4,AC[1]+26,AC[0],AC
 /* ---------- the dungeon: a lit tunnel into the mountain and the knight's temple ---------- */
 const DG={tx0:-5.1,tx1:-1.7,tz0:-26.5,tz1:-2.4,hx0:-17,hx1:11,hz0:-57.5,hz1:-26.5};
 const tunnelFloor=z=>z>-2.6?2.94:z<-12?1:2.94-Math.ceil((-2.6-z)/1.2)*.2425;
-const INDOOR=[{x0:DG.tx0+.3,x1:DG.tx1-.3,z0:DG.tz0,z1:DG.tz1,f:tunnelFloor,name:'Zindan tüneli'},{x0:DG.hx0+.6,x1:DG.hx1-.6,z0:DG.hz0+.6,z1:DG.hz1,f:()=>1,name:'Şövalye tapınağı'}];
-const indoorAt=(x,z,foot)=>{if(foot>13)return null;for(const r of INDOOR)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)return r;return null};
+const SP={x:8,z:-52,r0:.55,r1:2.25,y0:1,y1:17.5,N:49,dth:.42};SP.rise=(SP.y1-SP.y0)/SP.N;SP.pitch=SP.rise*2*Math.PI/SP.dth;SP.a0=-Math.PI/2-.25;
+const spiralFloor=(x,z,foot)=>{const a=Math.atan2(x-SP.x,z-SP.z),u=((a-SP.a0)%(2*Math.PI)+2*Math.PI)%(2*Math.PI),base=SP.y0+u/(2*Math.PI)*SP.pitch;
+  const k=Math.max(0,Math.round((foot-base)/SP.pitch));return Math.min(SP.y1,base+k*SP.pitch)};
+const UG={x0:-15.6,z0:-70.4,T:4,F:17.5,map:["TTT.BBB","TTT.BBB","#.#^BBB","#.#^###","#....LL","#.###LL","#.C#C.#","#.....#","#K.K.K#","#..A..#","#######"]};
+const ugTile=(x,z)=>{const c=Math.floor((x-UG.x0)/UG.T),r=Math.floor((z-UG.z0)/UG.T);if(r<0||c<0||r>=UG.map.length||c>=7)return'#';return UG.map[r][c]};
+const SPZ={name:'Sarmal merdiven',f:spiralFloor},UGZ={name:'Yeraltı zindanı',f:()=>UG.F};
+const INDOOR=[{x0:DG.tx0+.3,x1:DG.tx1-.3,z0:DG.tz0,z1:DG.tz1,f:(x,z)=>tunnelFloor(z),name:'Zindan tüneli'},{x0:DG.hx0+.6,x1:DG.hx1-.6,z0:DG.hz0+.6,z1:DG.hz1,f:()=>1,name:'Şövalye tapınağı'}];
+const indoorAt=(x,z,foot)=>{if(foot<-2||foot>25)return null;
+  if(foot<19.5&&Math.hypot(x-SP.x,z-SP.z)<SP.r1)return SPZ;
+  if(foot<=13.5){for(const r of INDOOR)if(x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)return r}
+  if(foot>=15.5&&ugTile(x,z)!=='#')return UGZ;return null};
 const DSt=M(0xffffff,rep(stoneT,2,2)),DSt2=M(0x9a9a8c,rockT),DFl=M(0xffffff,rep(stoneT,1,1)),GoldM=M(0xe8b840);
 {// outside: a real doorway in the wall instead of a painted hole
   const sign=new THREE.Group();sign.position.set(-3.4,7.15,-2.45);S.add(sign);signBoard('ダンジョン',110,2.2,0,0,0,sign);
@@ -841,8 +850,9 @@ const DSt=M(0xffffff,rep(stoneT,2,2)),DSt2=M(0x9a9a8c,rockT),DFl=M(0xffffff,rep(
   box(2,CEIL+1,Dl+4,DSt2,DG.hx0-1,F+CEIL/2,cz);box(2,CEIL+1,Dl+4,DSt2,DG.hx1+1,F+CEIL/2,cz);box(W+4,CEIL+1,2,DSt2,cx,F+CEIL/2,DG.hz0-1);
   box(DG.tx0-DG.hx0+2,CEIL+1,2,DSt2,(DG.hx0-2+DG.tx0)/2,F+CEIL/2,DG.hz1+1);box(DG.hx1-DG.tx1+2,CEIL+1,2,DSt2,(DG.tx1+DG.hx1+2)/2,F+CEIL/2,DG.hz1+1);
   box(DG.tx1-DG.tx0,CEIL-4.4,2,DSt2,(DG.tx0+DG.tx1)/2,F+4.4+(CEIL-4.4)/2,DG.hz1+1);
-  box(W+4,1.5,Dl+4,DSt2,cx,F+CEIL+.75,cz);
-  for(let z=DG.hz1-3;z>DG.hz0;z-=5)box(W,1,.8,M(0x7a7464,rockT),cx,F+CEIL-.4,z);
+  {const X0=DG.hx0-2,X1=DG.hx1+2,Z0=DG.hz0-2,Z1=DG.hz1+2,hx0=5.6,hx1=10.4,hz0=-54.4,hz1=-49.6,y=F+CEIL+.75;
+   [[X0,hx0,Z0,Z1],[hx1,X1,Z0,Z1],[hx0,hx1,hz1,Z1],[hx0,hx1,Z0,hz0]].forEach(([a,b,c,d])=>box(b-a,1.5,d-c,DSt2,(a+b)/2,y,(c+d)/2))}
+  for(let z=DG.hz1-3;z>-48;z-=5)box(W,1,.8,M(0x7a7464,rockT),cx,F+CEIL-.4,z);
   const lights=[];
   [-10.5,4.5].forEach(px=>{for(let z=-31;z>-55;z-=5){cyl(.9,1,CEIL-1.6,M(0xd8d0bc,rockT),px,F+.8+(CEIL-1.6)/2,z,null,10);box(2.2,.8,2.2,M(0xc8c0ac,rockT),px,F+.4,z);box(2.2,.8,2.2,M(0xc8c0ac,rockT),px,F+CEIL-1.2,z)}});
   [[-10.5,-31],[4.5,-31],[-10.5,-46],[4.5,-46]].forEach(([px,z],i)=>{const bx=px+(px<0?1.6:-1.6);cyl(.15,.2,1.6,M(0x3a3a40),bx,F+.8,z,null,6);cyl(.6,.3,.5,M(0x3a3a40),bx,F+1.8,z,null,8);
@@ -886,6 +896,66 @@ const DSt=M(0xffffff,rep(stoneT,2,2)),DSt2=M(0x9a9a8c,rockT),DFl=M(0xffffff,rep(
   anims.push(t=>{sw.rotation.y=t*.7;sw.position.y=F+3.4+Math.sin(t*1.2)*.2;ring.rotation.z=t*.2;
     lights.forEach(l=>{const f=.85+.15*Math.sin(t*11+l.ph)*Math.sin(t*6.3+l.ph);l.f1.scale.set(1,f*1.1,1);l.f2.scale.set(1,f,1);l.L.intensity=2.2*f});
     cand.forEach((c,i)=>c.scale.y=1+.3*Math.sin(t*9+i));for(let i=0;i<DN;i++){const d=dd2[i];dp2.set([d[0]+Math.sin(t*.2+d[3])*.6,d[1]+Math.sin(t*.15+d[3]*2)*.5,d[2]],i*3)}dg2.attributes.position.needsUpdate=true})}
+/* ---------- the spiral stair and the labyrinth inside the mountain ---------- */
+const NOCOL=o=>{o.userData.noCol=1;return o};
+{// spiral stair rising through the temple ceiling
+  const StM=M(0xc8c0ac,rockT);cyl(.5,.6,SP.y1-SP.y0+.4,M(0xb8b0a0,rockT),SP.x,(SP.y0+SP.y1)/2,SP.z,null,10);
+  const rm=(SP.r0+SP.r1)/2,len=SP.r1-SP.r0+.1,wid=SP.dth*rm*1.2;let prev=null;
+  for(let i=0;i<SP.N;i++){const a=SP.a0+(i+.5)*SP.dth,top=SP.y0+(i+1)*SP.rise,solid=top<=SP.y0+SP.pitch,h=solid?top-SP.y0+.02:.35;
+    const s=NOCOL(box(wid,h,len,StM,SP.x+Math.sin(a)*rm,top-h/2,SP.z+Math.cos(a)*rm));s.rotation.y=a;
+    if(i>=2&&i<=SP.N-4&&i%2===0){const px=SP.x+Math.sin(a)*2.35,pz=SP.z+Math.cos(a)*2.35;NOCOL(cyl(.06,.06,1.1,M(0x3a3a40),px,top+.55,pz,null,5));
+      if(prev){const dx=px-prev[0],dz=pz-prev[2],l=Math.hypot(dx,dz);const rl=box(.08,.08,l,M(0x5a3c22),(px+prev[0])/2,(top+prev[1])/2+1.05,(pz+prev[2])/2);rl.rotation.y=Math.atan2(dx,dz);rl.rotation.x=-Math.atan2(top-prev[1],l);rl.userData.col=1}
+      prev=[px,top,pz]}}
+  const aTop=SP.a0+SP.N*SP.dth,keep=2*Math.PI-2.8;const pl=NOCOL(put(new THREE.CylinderGeometry(SP.r1+.05,SP.r1+.05,.3,20,1,false,aTop,keep),StM,SP.x,SP.y1-.15,SP.z));
+  [[0x9ff4ff,4],[0xffa050,10],[0xffa050,15.5]].forEach(([c,y])=>{const L=new THREE.PointLight(c,1.2,9,2);L.position.set(SP.x,y,SP.z);S.add(L)})}
+{// the labyrinth: tiles of floor and wall, ceiling over all
+  const{x0,z0,T,F}=UG,R0=UG.map.length,hole=[5.6,10.4,-54.4,-49.6];
+  const FlM=M(0xffffff,rep(stoneT,2,2)),WaM=M(0xffffff,rep(stoneT,2,3)),CeM=M(0x6a6658,rockT);
+  const rectMinus=(a,h)=>{if(a[1]<=h[0]||a[0]>=h[1]||a[3]<=h[2]||a[2]>=h[3])return[a];const o=[];if(a[0]<h[0])o.push([a[0],h[0],a[2],a[3]]);if(a[1]>h[1])o.push([h[1],a[1],a[2],a[3]]);
+    const xa=Math.max(a[0],h[0]),xb=Math.min(a[1],h[1]);if(a[2]<h[2])o.push([xa,xb,a[2],h[2]]);if(a[3]>h[3])o.push([xa,xb,h[3],a[3]]);return o};
+  for(let r=-1;r<=R0;r++)for(let c=-1;c<=7;c++){const tx=x0+c*T,tz=z0+r*T,ch=(r<0||c<0||r>=R0||c>=7)?'#':UG.map[r][c];
+    if(ch==='#'){NOCOL(box(T,5.2,T,WaM,tx+T/2,F+2.5,tz+T/2));continue}
+    rectMinus([tx,tx+T,tz,tz+T],hole).forEach(([a,b,cz,dz])=>{const f=NOCOL(box(b-a,1,dz-cz,FlM,(a+b)/2,F-.5,(cz+dz)/2));walkMeshes.push(f)})}
+  NOCOL(box(7*T+8,1,R0*T+8,CeM,x0+3.5*T,F+5.6,z0+R0*T/2));
+  const tc=(c,r)=>[x0+c*T+T/2,z0+r*T+T/2],open=(c,r)=>r>=0&&c>=0&&r<R0&&c<7&&UG.map[r][c]!=='#';
+  // torches on walls, a few real lights
+  const tFl=[];let n=0;for(let r=0;r<R0;r++)for(let c=0;c<7;c++){if(!open(c,r))continue;for(const[dc,dr]of[[1,0],[-1,0],[0,1],[0,-1]]){if(open(c+dc,r+dr)||((c*7+r+dc*3+dr)%3))continue;
+    const[x,z]=tc(c,r),wx=x+dc*(T/2-.06),wz=z+dr*(T/2-.06);box(.12,.5,.12,M(0x2a2a2e),wx,F+2.6,wz);const f=put(new THREE.ConeGeometry(.16,.45,5),glowM(0xff7a24),wx,F+3.05,wz);f.castShadow=false;tFl.push(f);n++}}
+  [[5,4,0xffa050],[1,4,0xffa050],[3,7,0xffa050],[1,1,0xffd060],[5,1,0x8aff6a],[2,6,0xff9a50],[3,9,0xb070ff],[1,8,0xffc070]].forEach(([c,r,col])=>{const[x,z]=tc(c,r);const L=new THREE.PointLight(col,1.6,14,2);L.position.set(x,F+3.6,z);S.add(L)});
+  {const s=new THREE.Group(),[x,z]=tc(4,4);s.position.set(x,F+3.6,z0+4*T+.06);S.add(s);signBoard('地下迷宮',120,2.4,0,0,0,s)}
+  // treasure room
+  {const[cx,cz]=tc(1,0.5);[[-3,-1.2,0],[0,-1.4,0],[3,-1.2,0]].forEach(([dx,dz])=>{const x=cx+dx,z=cz+dz;box(1.4,.8,.9,M(0x6a4428,woodT),x,F+.4,z);box(1.5,.12,1,GoldM,x,F+.82,z);const l=box(1.4,.45,.9,M(0x6a4428,woodT),x,F+1.1,z-.22);l.rotation.x=-.6});
+    for(let i=0;i<9;i++)put(new THREE.ConeGeometry(R(.5,1),R(.4,.9),7),GoldM,cx+R(-4.5,4.5),F+.3,cz+R(.5,3.5));
+    for(let i=0;i<60;i++)NOCOL(cyl(.14,.14,.05,GoldM,cx+R(-5,5),F+.03,cz+R(-1,4),null,8));
+    for(let i=0;i<10;i++){const g=put(new THREE.OctahedronGeometry(R(.15,.3),0),glowM([0xff4a6a,0x4affc8,0x6a9aff,0xffe070][i%4]),cx+R(-4.5,4.5),F+.35,cz+R(0,3.5));g.castShadow=false}
+    box(.9,1.1,.9,M(0xe4dccb,rockT),cx,F+.55,cz+2.6);const cr=put(new THREE.CylinderGeometry(.35,.3,.3,8,1,true),GoldM,cx,F+1.3,cz+2.6);for(let i=0;i<6;i++){const a=i/6*6.3;put(new THREE.ConeGeometry(.07,.2,4),GoldM,cx+Math.sin(a)*.33,F+1.55,cz+2.6+Math.cos(a)*.33)}}
+  // spike trap corridor
+  const spikes=[];{for(const r of[2,3]){const[x,z]=tc(3,r);for(let i=0;i<4;i++)for(let k=0;k<4;k++){const s=put(new THREE.ConeGeometry(.16,.9,4),M(0x9aa0aa),x-1.5+i,F-.4,z-1.5+k);s.userData.dyn=1;spikes.push({s,ph:r*2+(i+k)*.15})}}}
+  // prison cells: bars toward the corridor, a skeleton in each
+  const bone=M(0xeeeae0);function skeleton(x,z,ry){const g=new THREE.Group();g.position.set(x,F,z);g.rotation.y=ry;S.add(g);box(.5,.12,.5,bone,0,.3,0,g);box(.08,.7,.08,bone,0,.7,-.15,g);
+    for(let i=0;i<4;i++)box(.42,.05,.05,bone,0,.55+i*.12,-.12,g);ball(.2,bone,0,1.15,-.12,g);box(.06,.05,.02,M(0x111111),-.07,1.17,.06,g);box(.06,.05,.02,M(0x111111),.07,1.17,.06,g);
+    [-1,1].forEach(d=>{const a=box(.06,.5,.06,bone,.25*d,.75,0,g);a.rotation.z=.4*d;box(.07,.07,.6,bone,.12*d,.32,.35,g)});return g}
+  [[2,6,-1],[4,6,1]].forEach(([c,r,side])=>{const[x,z]=tc(c,r),bx=x+side*(T/2);for(let k=-1.7;k<=1.7;k+=.42){const b=box(.08,4.6,.08,M(0x3a3a42),bx,F+2.3,z+k);b.userData.col=1}
+    box(.12,.12,4,M(0x3a3a42),bx,F+4.5,z);box(.12,.12,4,M(0x3a3a42),bx,F+.3,z);skeleton(x-side*.8,z+R(-1,1),side>0?-Math.PI/2:Math.PI/2);box(.4,.4,.06,M(0x5a5a62),x-side*1.95,F+1.6,z)});
+  // crypt with coffins and candles
+  for(const c of[1,3,5]){const[x,z]=tc(c,8);box(1.6,1,2.8,M(0xa8a494,rockT),x,F+.5,z);const l=box(1.8,.25,3,M(0xb8b4a4,rockT),x,F+1.12,z);if(c===3)l.rotation.y=.35;box(.2,.06,1.2,GoldM,x,F+1.27,z);
+    for(let i=0;i<5;i++){const cx=x+R(-1.6,1.6),czz=z+(i%2?1.8:-1.8),h=R(.3,.7);NOCOL(cyl(.06,.06,h,M(0xf0e8d0),cx,F+h/2,czz,null,5));const f=ball(.06,glowM(0xffd070),cx,F+h+.07,czz);f.castShadow=false;tFl.push(f)}}
+  // portal
+  const portal=(()=>{const[x,z]=tc(3,9),g=new THREE.Group();g.position.set(x,F,z+.8);S.add(g);box(3.6,.4,1,M(0x6a6080,rockT),0,.2,0,g);
+    put(new THREE.TorusGeometry(1.6,.22,6,24),M(0x5a4a7a,rockT),0,2.2,0,g);
+    const swT=tex(32,32,(gc,w,h)=>{gc.fillStyle='#2a1050';gc.fillRect(0,0,w,h);gc.strokeStyle='#c890ff';gc.lineWidth=2;gc.beginPath();for(let a=0;a<14;a+=.2){const rr=a*1.1;gc.lineTo(16+Math.cos(a)*rr,16+Math.sin(a)*rr)}gc.stroke()});
+    const d=put(new THREE.CircleGeometry(1.45,24),new THREE.MeshBasicMaterial({map:swT}),0,2.2,.02,g);d.castShadow=false;for(let i=0;i<5;i++)put(new THREE.OctahedronGeometry(.18,0),glowM(0xd0a0ff),Math.sin(i*1.26)*2.1,2.2+Math.cos(i*1.26)*2.1,0,g);return d})();
+  // the slime that guards the north-east hall
+  const slime=(()=>{const[x,z]=tc(5,1),g=new THREE.Group();g.position.set(x,F,z);g.userData.dyn=1;S.add(g);
+    const body=ball(2.3,new THREE.MeshPhongMaterial({color:0x5ad84a,emissive:0x1a6a1a,flatShading:true,shininess:60,specular:0x99ff99}),0,2.1,0,g,1);body.scale.y=.8;
+    [-1,1].forEach(d=>{ball(.42,M(0xffffff),.75*d,2.6,1.85,g,1);ball(.2,M(0x111111),.75*d,2.6,2.2,g,1)});box(.8,.15,.1,M(0x1a3a1a),0,1.9,2.1,g);
+    for(let i=0;i<8;i++){const a=R(0,6.3),r=R(3.5,5.5);skeleton(x+Math.sin(a)*r,z+Math.cos(a)*r,R(0,6.3)).scale.setScalar(.8)}
+    for(let i=0;i<6;i++)NOCOL(box(.12,.12,R(.6,1.2),bone,x+R(-5,5),F+.06,z+R(-5,5))).rotation.y=R(0,3);return{g,body}})();
+  for(let i=0;i<14;i++){const r=rnd()*R0|0,c=rnd()*7|0;if(!open(c,r))continue;const[x,z]=tc(c,r);const w=put(new THREE.PlaneGeometry(1.6,1.6),new THREE.MeshBasicMaterial({color:0xe8e8f0,transparent:true,opacity:.35,depthWrite:false,side:THREE.DoubleSide}),x+(rnd()<.5?-1.4:1.4),F+4.6,z+(rnd()<.5?-1.4:1.4));w.rotation.set(Math.PI/2,0,R(0,3));w.castShadow=false}
+  anims.push(t=>{tFl.forEach((f,i)=>f.scale.y=.85+.2*Math.sin(t*11+i));spikes.forEach(p=>{const k=Math.sin(t*1.6-p.ph);p.s.position.y=F+(k>.6?.25:-.45)});portal.rotation.z=-t*1.5;
+    const b=Math.abs(Math.sin(t*1.8));slime.body.scale.set(1+.12*(1-b),.8*(.85+.25*b),1+.12*(1-b));slime.body.position.y=2.1*(.85+.25*b)})}
+PLACES.splice(2,0,['Yeraltı zindanı',UG.x0+5*UG.T+2,UG.z0+5*UG.T+2.2,faceTo(6.4,-48.2,1,-52.4),.05,UG.F]);
+
 PLACES.splice(1,0,['Şövalye tapınağı',-3.2,-29,0,.08,1]);
 
 /* ---------- light ---------- */
@@ -936,7 +1006,7 @@ const keys={};let drag=null;const cv=ren.domElement;cv.style.touchAction='none';
 let downAt=null,moved=false;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];downAt=[e.clientX,e.clientY];moved=false;cv.setPointerCapture(e.pointerId)});
 cv.addEventListener('pointermove',e=>{if(!drag)return;if(Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>6)moved=true;if(!moved)return;yawT-=(e.clientX-drag[0])*.005;pitchT=clamp(pitchT-(e.clientY-drag[1])*.004,-.7,.9);drag=[e.clientX,e.clientY]});
 const end=()=>{drag=null};cv.addEventListener('pointercancel',end);
-const rc=new THREE.Raycaster(),ndc=new THREE.Vector2();let goal=null;
+const rc=new THREE.Raycaster(),ndc=new THREE.Vector2();let goal=null,stuck=0;
 const goalRing=new THREE.Mesh(new THREE.RingGeometry(.5,.8,16),new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));goalRing.rotation.x=-Math.PI/2;S.add(goalRing);
 cv.addEventListener('pointerup',e=>{const wasClick=drag&&!moved;drag=null;if(!wasClick)return;const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));
   rc.setFromCamera(ndc,cam);const hit=rc.intersectObjects(walkMeshes,false)[0];if(!hit||hit.distance>320)return;goal=[hit.point.x,hit.point.z];goalRing.position.set(hit.point.x,hit.point.y+.12,hit.point.z);goalRing.material.opacity=.9;hint.style.opacity=0});
@@ -983,12 +1053,17 @@ function tick(){const dt=Math.min(clock.getDelta(),.05),t=reduce?1:clock.elapsed
   let fw=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joy.y,st=(keys.d?1:0)-(keys.a?1:0)+joy.x;let run=keys.shift;
   if(fw||st)goal=null;else if(goal){const dx=goal[0]-Pl.x,dz=goal[1]-Pl.z,d=Math.hypot(dx,dz);if(d<.8){goal=null}else{const ty=Math.atan2(-dx,-dz);let da=ty-yawT;da=Math.atan2(Math.sin(da),Math.cos(da));yawT+=da*Math.min(1,dt*4);fw=Math.max(.2,Math.cos(da));run=d>35}}
   goalRing.material.opacity=goal?.6+.3*Math.sin(t*6):Math.max(0,goalRing.material.opacity-dt*2);
-  if(fw||st){const sp=run?26:9,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);const wasIn=indoorAt(Pl.x,Pl.z,Pl.y-1.8),ox=Pl.x,oz=Pl.z;Pl.x=clamp(Pl.x+(fx*fw+rx*st)*sp*dt,-300,300);Pl.z=clamp(Pl.z+(fz*fw+rz*st)*sp*dt,-300,318);
-    if(wasIn&&!indoorAt(Pl.x,Pl.z,Pl.y-1.8)&&Pl.z<-2.4){const nx=Pl.x;Pl.x=ox;if(!indoorAt(Pl.x,Pl.z,Pl.y-1.8)){Pl.x=nx;Pl.z=oz;if(!indoorAt(Pl.x,Pl.z,Pl.y-1.8)){Pl.x=ox;goal=null}}}bob+=dt*sp*1.3;hint.style.opacity=0}
+  if(fw||st){const sp=run?26:9,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);const foot0=Pl.y-1.8,wasIn=indoorAt(Pl.x,Pl.z,foot0),ox=Pl.x,oz=Pl.z;
+    Pl.x=clamp(Pl.x+(fx*fw+rx*st)*sp*dt,-300,300);Pl.z=clamp(Pl.z+(fz*fw+rz*st)*sp*dt,-300,318);
+    const ok=(x,z)=>{const zz=indoorAt(x,z,foot0);if(wasIn&&!zz&&z<-2.4)return false;if(zz&&zz.f(x,z,foot0)>foot0+.9)return false;return true};
+    if(!ok(Pl.x,Pl.z)){const nx=Pl.x,nz=Pl.z;if(ok(ox,nz))Pl.x=ox;else if(ok(nx,oz))Pl.z=oz;else{Pl.x=ox;Pl.z=oz}}
+    collide(foot0);if(!ok(Pl.x,Pl.z)){Pl.x=ox;Pl.z=oz}
+    if(goal){stuck=Math.hypot(Pl.x-ox,Pl.z-oz)<sp*dt*.25?stuck+dt:0;if(stuck>.6){goal=null;stuck=0}}
+    bob+=dt*sp*1.3;hint.style.opacity=0}
   const ind=indoorAt(Pl.x,Pl.z,Pl.y-1.8);inK+=((ind?1:0)-inK)*Math.min(1,dt*3);
   sun.intensity=(night?.14:.95)*(1-.85*inK);hemi.intensity=(night?.16:.55)*(1-.65*inK);S.fog.color.setHex(night?0x1a1e38:0xbcd6ea).lerp(fogIn,inK);
-  {let foot=Pl.y-1.8,sup=ind?ind.f(Pl.z):Math.max(Hg(Pl.x,Pl.z),WATER_Y-.4);for(const f of SURF){const h=f(Pl.x,Pl.z);if(h!=null&&h<=foot+.7&&h>sup)sup=h}
-    if(foot>sup+.05){vy-=30*dt;foot=Math.max(sup,foot+vy*dt);if(foot===sup)vy=0}else{foot+=(sup-foot)*Math.min(1,dt*12);vy=0}Pl.y=foot+1.8}
+  {let foot=Pl.y-1.8,sup=ind?ind.f(Pl.x,Pl.z,foot):Math.max(Hg(Pl.x,Pl.z),WATER_Y-.4);for(const f of SURF){const h=f(Pl.x,Pl.z);if(h!=null&&h<=foot+1&&h>sup)sup=h}
+    if(foot>sup+.05){vy-=30*dt;foot=Math.max(sup,foot+vy*dt);if(foot===sup)vy=0}else{foot=sup>foot&&sup-foot<1.2?sup:foot+(sup-foot)*Math.min(1,dt*12);vy=0}Pl.y=foot+1.8}
   cam.position.set(Pl.x,Pl.y+((fw||st)?Math.sin(bob)*.05:0),Pl.z);look.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).add(cam.position);cam.lookAt(look);
   sky.position.copy(cam.position);{const sx=Math.round(Pl.x/8)*8,sz=Math.round(Pl.z/8)*8;sun.target.position.set(sx,0,sz);sun.position.set(sx+18,30,sz+26)}
   anims.forEach(f=>f(t,dt));waterT.offset.y=(t*.06)%1;if(mapOn&&(mapTick++%6===0))drawMap();
@@ -1019,8 +1094,32 @@ function tick(){const dt=Math.min(clock.getDelta(),.05),t=reduce?1:clock.elapsed
     K.flags.forEach((f,j)=>{const a=f.f.geometry.attributes.position.array;for(let i=0;i<a.length;i+=3)a[i+2]=Math.sin(t*4+a[i]*2.5+j)*.18*(f.base[i]/1.6);f.f.geometry.attributes.position.needsUpdate=true});
     K.birds.forEach(b=>{const a=t*b.sp+b.ph;b.b.position.set(Math.cos(a)*b.r,b.h+Math.sin(a*2)*1.2,-1.5+Math.sin(a)*b.r);b.b.rotation.y=-a;const f=Math.sin(t*9+b.ph)*.5;b.b.children[0].rotation.z=f;b.b.children[1].rotation.z=-f})}
   titan.tor.scale.y=1+Math.sin(t*.45)*.012;titan.hd.rotation.y=Math.sin(t*.13)*.45;titan.hd.rotation.x=Math.sin(t*.09)*.08;
+  if(lightTick++%20===0)cullLights();
   ren.setRenderTarget(rt);ren.render(S,cam);ren.setRenderTarget(null);ren.render(pS,pC);
   requestAnimationFrame(tick)}
+/* ---------- solid things: colliders built once from the scene, plus trees ---------- */
+const COLS=[],CGRID=new Map(),CG=8,ckey=(i,j)=>i*100003+j;
+{[...walkers.map(w=>w.g),cat.g,dragon.g,...herd.map(h=>h.g),...cows.map(h=>h.g),...boats.map(b=>b.g),...ducks.map(d=>d.g),...puffs.map(p=>p.m),goalRing,sky].forEach(o=>{if(o)o.userData.dyn=1});
+  S.updateMatrixWorld(true);const bb=new THREE.Box3(),v=new THREE.Vector3(),skipGeo=new Set(['PlaneGeometry','CircleGeometry','RingGeometry','TorusGeometry']);
+  const flagged=o=>{for(let p=o;p;p=p.parent){if(p.userData.dyn||p.userData.noCol)return true}return false};
+  S.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||walkMeshes.includes(o)||skipGeo.has(o.geometry.type))return;if(o.material.transparent&&o.material.opacity<1)return;if(flagged(o))return;
+    const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);const sy=bb.max.y-bb.min.y,dx=bb.max.x-bb.min.x,dz=bb.max.z-bb.min.z;
+    if((sy<.7&&!o.userData.col)||Math.max(dx,dz)>34)return;const e=o.matrixWorld.elements;let ax=[e[0],e[2]],az=[e[8],e[10]];const lx=Math.hypot(ax[0],ax[1])||1,lz=Math.hypot(az[0],az[1])||1;
+    g.boundingBox.getCenter(v);v.applyMatrix4(o.matrixWorld);
+    COLS.push({cx:v.x,cz:v.z,ax:[ax[0]/lx,ax[1]/lx],az:[az[0]/lz,az[1]/lz],hx:(g.boundingBox.max.x-g.boundingBox.min.x)/2*lx,hz:(g.boundingBox.max.z-g.boundingBox.min.z)/2*lz,y0:bb.min.y,y1:bb.max.y,x0:bb.min.x,x1:bb.max.x,z0:bb.min.z,z1:bb.max.z})});
+  TREECOL.forEach(([x,z,h,s])=>{const r=.42*s;COLS.push({cx:x,cz:z,ax:[1,0],az:[0,1],hx:r,hz:r,y0:h-.5,y1:h+3*s,x0:x-r,x1:x+r,z0:z-r,z1:z+r})});
+  COLS.forEach((c,i)=>{for(let a=Math.floor(c.x0/CG);a<=Math.floor(c.x1/CG);a++)for(let b=Math.floor(c.z0/CG);b<=Math.floor(c.z1/CG);b++){const k=ckey(a,b);if(!CGRID.has(k))CGRID.set(k,[]);CGRID.get(k).push(i)}})}
+function collide(foot){const R=.45;let hit=false;for(let pass=0;pass<2;pass++){const a0=Math.floor((Pl.x-R)/CG),a1=Math.floor((Pl.x+R)/CG),b0=Math.floor((Pl.z-R)/CG),b1=Math.floor((Pl.z+R)/CG),seen=new Set();
+  for(let a=a0;a<=a1;a++)for(let b=b0;b<=b1;b++){const L=CGRID.get(ckey(a,b));if(!L)continue;for(const i of L){if(seen.has(i))continue;seen.add(i);const c=COLS[i];if(foot>=c.y1-.3||foot+1.6<=c.y0)continue;
+    const dx=Pl.x-c.cx,dz=Pl.z-c.cz,lx=dx*c.ax[0]+dz*c.ax[1],lz=dx*c.az[0]+dz*c.az[1];const qx=clamp(lx,-c.hx,c.hx),qz=clamp(lz,-c.hz,c.hz);let px=lx-qx,pz=lz-qz,d=Math.hypot(px,pz);
+    if(d>=R)continue;let mx,mz;if(d>1e-4){mx=px/d*(R-d);mz=pz/d*(R-d)}else{const ox=c.hx-Math.abs(lx),oz=c.hz-Math.abs(lz);if(ox<oz){mx=(Math.sign(lx)||1)*(ox+R);mz=0}else{mz=(Math.sign(lz)||1)*(oz+R);mx=0}}
+    Pl.x+=mx*c.ax[0]+mz*c.az[0];Pl.z+=mx*c.ax[1]+mz*c.az[1];hit=true}}}return hit}
+/* only the nearest point lights stay switched on, so the shader cost stays flat */
+const PLIGHTS=[];S.traverse(o=>{if(o.isPointLight&&!o.castShadow)PLIGHTS.push(o)});const MAXL=16;let lightTick=0;
+function cullLights(){const p=cam.position;PLIGHTS.sort((a,b)=>a.position.distanceToSquared(p)-b.position.distanceToSquared(p));PLIGHTS.forEach((l,i)=>l.visible=i<MAXL)}
+cullLights();
+window.__dm={Pl,keys,indoorAt,SURF,Hg,setYaw:v=>{yaw=yawT=v},get yaw(){return yaw},teleport,COLS};
+
 tick();
 }
 }
