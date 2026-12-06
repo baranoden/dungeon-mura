@@ -40,6 +40,11 @@ html,body{margin:0;height:100%;background:#0d0f14;color:var(--ink);font:15px/1.4
 #help.on{display:block}#help h2{margin:0 0 8px;font-size:20px}#help ul{margin:0 0 14px;padding-left:18px;line-height:1.7}
 #help button{font:inherit;min-height:44px;padding:0 16px;border-radius:9px;border:1px solid var(--acc);background:rgba(255,154,58,.15);color:var(--ink);cursor:pointer}
 @media(max-width:600px){.bar h1{display:none}}
+#hud{position:fixed;left:12px;top:12px;width:184px;padding:8px 10px;border-radius:10px;background:rgba(10,14,20,.62);border:1px solid rgba(127,244,255,.28);font-size:13px;pointer-events:none}
+#hud .row{display:flex;justify-content:space-between;gap:8px}#hud .row span{opacity:.75;font-size:12px}
+#hud .hp{height:8px;margin:3px 0 2px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}#hud .hp i{display:block;height:100%;background:linear-gradient(#8af89a,#3cc05a)}
+#hud .hp.s{height:5px;margin-bottom:5px}#hud .num{font-size:11px;opacity:.7}#hud .pt{margin-top:6px;padding-top:6px;border-top:1px solid rgba(127,244,255,.18);font-size:12px}
+@media(max-width:1100px){#hud{top:auto;bottom:150px;width:150px}}@media(pointer:coarse){#hud{display:none}}
 </style>
 <div id="stage"></div>
 <div id="msg">Zindan hazırlanıyor…</div>
@@ -51,7 +56,10 @@ html,body{margin:0;height:100%;background:#0d0f14;color:var(--ink);font:15px/1.4
   <button id="bHelp" aria-label="Kontroller">?</button>
   <select id="travel" aria-label="Işınlan"><option value="">Işınlan…</option></select>
   <button id="bMap" aria-pressed="true">Harita</button>
+  <button id="bTag" aria-pressed="true">İsimler</button>
 </div>
+<div id="hud"><div class="row"><b>Gezgin</b><span>Lv.7</span></div><div class="hp"><i style="width:100%"></i></div><div class="num">HP 1840 / 1840</div>
+  <div class="pt"><div class="row"><b>Kaito</b><span>Lv.14</span></div><div class="hp s"><i style="width:92%"></i></div><div class="row"><b>Mira</b><span>Lv.13</span></div><div class="hp s"><i style="width:78%"></i></div></div></div>
 <div id="mapBox"><canvas id="map" width="180" height="180"></canvas><div id="where">Zindan köyü</div></div>
 <div id="hint">Bir yere tıkla, oraya yürü · Sürükle: etrafına bak</div>
 <div id="joy" aria-hidden="true"><div id="knob"></div></div>
@@ -401,7 +409,7 @@ house(19,19,{w:5,d:4,h:2.8,tile:true});
 const lampLs=[];[[-6,17],[8.5,20],[-1.5,28.5],[4.6,28.5],[9,10.5]].forEach(([x,z])=>{cyl(.08,.1,3,M(0x2a2a2e),x,1.5,z);box(.5,.08,.08,M(0x2a2a2e),x+.2,3,z);
   box(.34,.44,.34,M(0x2a2420),x+.4,2.7,z);box(.24,.32,.36,glowM(0xffc060),x+.4,2.7,z);const L=new THREE.PointLight(0xffa850,0,7,2);L.position.set(x+.4,2.6,z);S.add(L);lampLs.push(L)});
 // trees and hills all around (not in front of the cliff)
-for(let i=0;i<46;i++){const a=R(0,Math.PI*2),r=R(25,40),x=CX+Math.sin(a)*r,z=CZ+Math.cos(a)*r;if(z<0)continue;if(Math.abs(x-CX)<4&&z>30)continue;tree(x,R(3.5,5),z,R(.9,1.5))}
+for(let i=0;i<46;i++){const a=R(0,Math.PI*2),r=R(25,40),x=CX+Math.sin(a)*r,z=CZ+Math.cos(a)*r;if(z<0)continue;if(Math.hypot(x+34,z-33)<22||Math.hypot(x-15,z-46)<11)continue;if(Math.abs(x-CX)<4&&z>30)continue;tree(x,R(3.5,5),z,R(.9,1.5))}
 
 /* ---------- roads, bridges, the forests of the world ---------- */
 const ROADS=[
@@ -415,7 +423,7 @@ const roadMat=M(0xffffff,rep(dirtT,1,1));
 ROADS.forEach(r=>ribbon(r,4.4,null,roadMat,.07));
 const nearRoad=(x,z,d)=>ROADS.some(r=>distTo(r,x,z)<d);
 // stone bridges wherever a road meets the river
-function bridge(x,z,ang){const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ang;S.add(g);const St=M(0xb8b4a2,rockT);
+const BRIDGES=[];function bridge(x,z,ang){BRIDGES.push([x,z]);const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=ang;S.add(g);const St=M(0xb8b4a2,rockT);
   box(5,.5,18,St,0,1,0,g);[-2.3,2.3].forEach(d=>{box(.3,.8,18,St,d,1.5,0,g);for(let k=-8;k<=8;k+=4)box(.45,1.2,.45,St,d,1.5,k,g)});
   const a=put(new THREE.TorusGeometry(5,.7,4,14,Math.PI),St,0,-1.4,0,g);a.rotation.y=Math.PI/2;
   [-7.5,7.5].forEach(k=>box(4.6,3,1.4,St,0,-1,k,g));return g}
@@ -427,7 +435,7 @@ const TREECOL=[];const trees=(()=>{const N=2600,mx=new THREE.Matrix4(),q=new THR
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.28,.42,3,5),M(0x5a4030),N),round=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.9,0),M(0xffffff),N),pine=new THREE.InstancedMesh(new THREE.ConeGeometry(1.8,5.2,6),M(0xffffff),N);
   let nt=0,nr=0,np=0,tries=0;const ph=new THREE.Vector3(),sc=new THREE.Vector3();
   while(nt<N&&tries<60000){tries++;const x=R(-310,314),z=R(-310,330);const h=H(x,z);
-    if(Math.hypot(x-VX,z-VZ)<46||Math.hypot(x+22,z-212)<26||Math.hypot(x-36,z-190)<13||Math.hypot(x-34,z-230)<10||Math.hypot(x-73.4,z-12)<60||Math.hypot(x+122,z+92)<42||Math.hypot(x+73.5,z-87)<16||Math.hypot(x-LAKE[0],z-LAKE[1])<LAKE[2]+10||distTo(RIVER,x,z)<9||nearRoad(x,z,7))continue;
+    if(Math.hypot(x-VX,z-VZ)<46||Math.hypot(x+38,z-33)<24||Math.hypot(x+22,z-212)<26||Math.hypot(x-36,z-190)<13||Math.hypot(x-34,z-230)<10||Math.hypot(x-73.4,z-12)<60||Math.hypot(x+122,z+92)<42||Math.hypot(x+73.5,z-87)<16||Math.hypot(x-LAKE[0],z-LAKE[1])<LAKE[2]+10||distTo(RIVER,x,z)<9||nearRoad(x,z,7))continue;
     if(rnd()>forestDensity(x,z,h))continue;const s=R(.8,1.5);
     q.setFromAxisAngle(new THREE.Vector3(0,1,0),R(0,6.3));mx.compose(ph.set(x,h+1.4*s,z),q,sc.set(s,s,s));trunk.setMatrixAt(nt++,mx);TREECOL.push([x,z,h,s]);
     const isPine=z<-40||h>12||rnd()<.3;mx.compose(ph.set(x,h+(isPine?4.4:4.1)*s,z),q,sc.set(s,s*(isPine?1:R(.85,1.15)),s));
@@ -450,21 +458,32 @@ function npc(o){const g=new THREE.Group();S.add(g);g.scale.setScalar(o.scale||1)
   if(o.robe)cyl(.3*W,.52*W,L+.1,M(c.robe),0,(L+.1)/2,0,body,8);
   const ty=L+.42;box(.72*W,.84,.44*W,M(c.top),0,ty,0,body);box(.76*W,.14,.48*W,M(c.belt||0x4a2c18),0,L+.08,0,body);
   if(o.cape)box(.74*W,1.15,.06,M(o.cape),0,ty-.12,-.25*W,body);
+  if(o.apron)box(.62*W,.95,.04,M(o.apron),0,L+.22,.23*W,body);
+  if(o.pauldron)[-1,1].forEach(d=>box(.34,.16,.5*W,M(o.pauldron),(.36*W+.11)*d,L+.86,0,body));
   const arms=[-1,1].map(d=>{const p=pivot(body,(.36*W+.11)*d,L+.78,0);box(.2,.72,.22,M(c.arm||c.top),0,-.34,0,p);box(.19,.19,.19,M(c.skin||SKIN),0,-.76,0,p);return p});
   const head=pivot(body,0,L+1.12,0);box(.5,.5,.46,M(c.skin||SKIN),0,0,0,head);[-.11,.11].forEach(x=>box(.06,.08,.02,M(0x1a1010),x,.03,.235,head));
-  if(c.hair){box(.54,.16,.5,M(c.hair),0,.25,-.02,head);box(.54,.42,.12,M(c.hair),0,.05,-.21,head)}
+  if(c.hair){box(.54,.16,.5,M(c.hair),0,.25,-.02,head);box(.54,.42,.12,M(c.hair),0,.05,-.21,head);if(o.long)box(.5,.8,.12,M(c.hair),0,-.3,-.26,head);if(o.tail){const p=box(.16,.55,.16,M(c.hair),0,-.05,-.36,head);p.rotation.x=.35}}
   if(o.beard)box(.5,o.bl||.45,.14,M(o.beard),0,-.2-(o.bl||.45)/2+.12,.24,head);
   if(o.hat==='wizard'){cyl(.44,.44,.06,M(c.hat),0,.27,0,head,10);const k=put(new THREE.ConeGeometry(.28,.95,8),M(c.hat),0,.76,-.04,head);k.rotation.x=-.25}
   if(o.hat==='helmet'){box(.58,.26,.52,M(0x8a8e98),0,.27,0,head);[-1,1].forEach(d=>{const h=put(new THREE.ConeGeometry(.07,.35,4),M(0xe8dcc0),.36*d,.36,0,head);h.rotation.z=-.9*d})}
   if(o.hat==='hood'){box(.6,.62,.32,M(c.hat),0,.06,-.12,head);box(.6,.16,.5,M(c.hat),0,.3,0,head)}
-  if(o.hat==='knight'){box(.58,.58,.52,M(0x9aa0aa),0,.04,0,head);box(.4,.06,.02,M(0x1a1a20),0,.05,.27,head);box(.06,.3,.3,M(0xc83a2a),0,.42,-.05,head)}
-  const R2=arms[1];
+  if(o.hat==='knight'){box(.58,.58,.52,M(c.helm||0x9aa0aa),0,.04,0,head);box(.4,.06,.02,M(0x1a1a20),0,.05,.27,head);box(.06,.3,.3,M(c.plume||0xc83a2a),0,.42,-.05,head)}
+  if(o.hat==='straw')put(new THREE.ConeGeometry(.62,.3,8),M(0xd8b848),0,.4,0,head);
+  if(o.hat==='band')box(.56,.08,.5,M(c.hat),0,.18,0,head);
+  const R2=arms[1],steel=M(0xb8bcc4);
   if(o.wpn==='staff'){cyl(.04,.04,2.3,M(0x5a3c22),0,-.55,.14,R2);ball(.13,glowM(o.orb||0x8ad8ff),0,.62,.14,R2)}
   if(o.wpn==='axe'){box(.07,1.1,.07,M(0x5a3c22),0,-.9,.16,R2);box(.38,.3,.06,M(0xa8acb4),.17,-.5,.16,R2)}
-  if(o.wpn==='sword'){box(.08,1.05,.1,M(0xb8bcc4),0,-1.25,.14,R2);box(.3,.07,.12,M(0x6a4a20),0,-.75,.14,R2)}
+  if(o.wpn==='sword'){box(.08,1.05,.1,steel,0,-1.25,.14,R2);box(.3,.07,.12,M(0x6a4a20),0,-.75,.14,R2)}
+  if(o.wpn==='spear'){cyl(.035,.035,2.7,M(0x6a4a2c),0,-.45,.14,R2,5);put(new THREE.ConeGeometry(.08,.42,4),steel,0,1.1,.14,R2)}
+  if(o.wpn==='dagger')arms.forEach(a=>{box(.06,.42,.08,steel,0,-1.02,.1,a);box(.16,.05,.1,M(0x6a4a20),0,-.82,.1,a)});
+  if(o.wpn==='great'){const p=pivot(body,0,ty+.05,-.3*W);p.rotation.z=.6;box(.2,1.7,.07,steel,0,-.15,0,p);box(.52,.09,.12,M(0xc8a040),0,.72,0,p);box(.09,.36,.09,M(0x4a2c18),0,.94,0,p)}
   if(o.wpn==='bow'){const b=put(new THREE.TorusGeometry(.6,.035,4,12,Math.PI),M(0x7a5232),0,ty,-.3,body);b.rotation.z=Math.PI/2;box(.18,.7,.18,M(0x6a4a30),.2,ty+.05,-.32,body)}
+  if(o.basket)box(.42,.3,.3,M(0xa8844c),0,-.88,.16,arms[0]);
   if(o.shield){const s=cyl(.38,.38,.08,M(o.shield),-.13,-.42,.05,arms[0],10);s.rotation.z=Math.PI/2}
-  const w={g,body,legs,arms,head,path:o.path?loop(o.path):null,sp:o.sp||1.2,d:o.d||0,ph:rnd()*6,idle:o.idle,swing:o.wpn==='staff'?.15:.5};
+  const w={g,body,legs,arms,head,path:o.path?loop(o.path):null,sp:o.sp||1.2,d:o.d||0,ph:rnd()*6,idle:o.idle,sit:o.sit,lat:o.lat||0,swing:o.wpn==='staff'||o.wpn==='spear'?.15:.5};
+  if(o.sit){body.position.y=-(L-.32);legs.forEach(p=>p.rotation.x=-1.45);arms.forEach(p=>p.rotation.x=-.45)}
+  if(o.tag)w.tag=addTag(g,o.tag,L+(o.hat==='wizard'?2.5:o.hat?2.05:1.9)-(o.sit?L-.32:0));
+  g.traverse(m=>{if(!m.isMesh)return;const p=m.geometry.parameters||{};m.castShadow=(p.height||0)>=.6&&((p.width||0)>=.2||(p.radiusBottom||0)>=.25)});
   if(o.at){g.position.set(o.at[0],H(o.at[0],o.at[1]),o.at[1]);g.rotation.y=o.face??face(o.at[0],o.at[1])}
   walkers.push(w);return w}
 const ROUTE_A=[[1.4,29],[1.4,22],[6,13],[9,7],[5,4.5],[-2,6],[-6,12],[-5,21],[-1,26]];
@@ -958,6 +977,178 @@ PLACES.splice(2,0,['Yeraltı zindanı',UG.x0+5*UG.T+2,UG.z0+5*UG.T+2.2,faceTo(6.
 
 PLACES.splice(1,0,['Şövalye tapınağı',-3.2,-29,0,.08,1]);
 
+/* ---------- the crowd: guilds, adventurers, parties ---------- */
+const pick=a=>a[rnd()*a.length|0];
+const JPF='"Yu Gothic","Meiryo","Hiragino Sans","Noto Sans JP","MS Gothic",sans-serif';
+const GUILDS=[
+  {id:'紅蓮',name:'紅蓮の剣',hex:0xc8382c,css:'#e0483c',em:'sword'},
+  {id:'蒼翼',name:'蒼翼騎士団',hex:0x3a6ac8,css:'#5a8ef0',em:'wing'},
+  {id:'翠風',name:'翠風の狩人',hex:0x3a9a5a,css:'#5ac87a',em:'leaf'},
+  {id:'金獅',name:'金獅子商会',hex:0xd8a830,css:'#f0c848',em:'sun'}];
+function emblem(g,em,x,y,r,col){g.save();g.translate(x,y);g.fillStyle=col;
+  if(em==='sword'){g.fillRect(-r*.12,-r,r*.24,r*1.4);g.fillRect(-r*.55,r*.3,r*1.1,r*.2);g.fillRect(-r*.1,r*.5,r*.2,r*.45)}
+  else if(em==='wing'){for(let i=0;i<4;i++){g.beginPath();g.ellipse(-r*.1+i*r*.08,-r*.55+i*r*.38,r*.9-i*r*.14,r*.17,-.35,0,7);g.fill()}}
+  else if(em==='leaf'){g.beginPath();g.moveTo(0,-r);g.quadraticCurveTo(r*.95,0,0,r);g.quadraticCurveTo(-r*.95,0,0,-r);g.fill();g.fillStyle='rgba(0,0,0,.3)';g.fillRect(-.5,-r*.75,1,r*1.6)}
+  else{g.beginPath();g.arc(0,0,r*.5,0,7);g.fill();for(let i=0;i<8;i++){g.save();g.rotate(i*Math.PI/4);g.fillRect(-r*.09,-r,r*.18,r*.36);g.restore()}}
+  g.restore()}
+const bannerTex=G=>tex(32,64,(g,w,h)=>{g.fillStyle=G.css;g.fillRect(0,0,w,h);g.fillStyle='rgba(0,0,0,.28)';g.fillRect(0,0,w,4);
+  g.fillStyle='#f4ead0';g.fillRect(3,6,w-6,1);g.fillRect(3,h-16,w-6,1);g.beginPath();g.arc(w/2,h*.4,11,0,7);g.fill();emblem(g,G.em,w/2,h*.4,8,G.css);
+  g.globalCompositeOperation='destination-out';g.beginPath();g.moveTo(0,h);g.lineTo(w/2,h-10);g.lineTo(w,h);g.fill()});
+const waveFlags=[];
+function guildBanner(G,x,y,z,ry,bw,bh,parent){const geo=new THREE.PlaneGeometry(bw,bh,2,6);const m=new THREE.Mesh(geo,new THREE.MeshPhongMaterial({map:bannerTex(G),side:THREE.DoubleSide,alphaTest:.5,shininess:0,specular:0,flatShading:true}));
+  m.position.set(x,y,z);m.rotation.y=ry||0;m.castShadow=true;(parent||S).add(m);waveFlags.push({m,base:geo.attributes.position.array.slice(),bh,ph:rnd()*6});return m}
+const NAMES=['Haru','Yuki','Ren','Sora','Mio','Kenta','Aoi','Daichi','Hina','Riku','Emi','Taro','Nao','Kai','Sakura','Toma','Eldric','Mira','Bram','Lyra','Fenn','Tova','Garrick','Sela','Arin','Kael','Nora','Ilka','Jun','Momo','Shin','Rei','Akira','Saya','Tsubasa','Mei','Rook','Vale','Iris','Orrin','Kaya','Doran','Elin','Hoshi','Natsu','Yoru','Asel','Defne','Ece','Kerem','Toprak','Ilgaz','Nehir','Bora','Ada','Yamato','Chiyo','Ryo','Kiri','Sion'];
+let nameI=0;const nextName=()=>NAMES[(nameI++*17)%NAMES.length];
+function addTag(g,o,y){const t=tex(128,44,(c,w,h)=>{const G=o.guild,col=o.col||'#7af08a';
+    c.fillStyle='#0c1410';c.beginPath();c.moveTo(w/2-8,0);c.lineTo(w/2+8,0);c.lineTo(w/2,11);c.fill();c.fillStyle=col;c.beginPath();c.moveTo(w/2-6,1);c.lineTo(w/2+6,1);c.lineTo(w/2,9);c.fill();
+    c.font=`600 12px "Outfit",${JPF}`;c.textBaseline='middle';const tg=G?G.id+' ':'',tw=c.measureText(tg+o.name).width,x0=Math.round((w-tw)/2);
+    c.fillStyle='rgba(8,10,16,.62)';c.fillRect(x0-4,13,tw+8,16);c.fillStyle=G?G.css:'#ffffff';c.fillText(tg,x0,21.5);c.fillStyle='#ffffff';c.fillText(o.name,x0+c.measureText(tg).width,21.5);
+    if(o.hp!=null){const hp=o.hp;c.fillStyle='rgba(8,10,16,.75)';c.fillRect(w/2-34,32,68,8);c.fillStyle=hp>.5?'#58e070':hp>.25?'#f0d040':'#f05040';c.fillRect(w/2-33,33,Math.round(66*hp),6);
+      c.fillStyle='rgba(255,255,255,.4)';c.fillRect(w/2-33,33,Math.round(66*hp),1);c.font='600 9px "Outfit",sans-serif';c.textAlign='right';c.fillStyle='#e8f0e8';c.fillText('Lv'+o.lv,w/2-37,36.5)}});
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,fog:false}));sp.scale.set(2.4,2.4*44/128,1);sp.position.y=y;sp.renderOrder=5;g.add(sp);return sp}
+const SKINS=[0xe2a880,0xf0c09a,0xc88a60,0x9a6a48,0xf4d0b0,0xd89870];
+const HAIRS=[0x2a1a12,0x6a3a1a,0xb8582a,0xe8d890,0xf0f0f0,0x3a3a4a,0x9a3a6a,0x3a6a9a,0xd86a8a,0x1a1a1a,0xc8c8d8];
+const LEATH=[0x6b4a2e,0x7a5a3a,0x5a4030,0x4a3a2a,0x8a6a44],CLOTH=[0x3a4a6a,0x5a3a5a,0x2a2a3a,0x4a5a3a,0x6a2a2a,0x2a4a4a];
+const CLASSES=['sword','sword','knight','mage','healer','archer','rogue','lancer','dwarf','great'];
+function adv(cls,G,extra){const gc=G?G.hex:pick([0x8a6a44,0x5a6a7a,0x7a4a3a]),hair=pick(HAIRS),skin=pick(SKINS),long=rnd()<.4,o={long,tail:!long&&rnd()<.25};
+  const c={skin,hair,belt:gc};
+  switch(cls){
+    case 'knight':Object.assign(c,{legs:0x5a5e68,top:0x9aa0aa,arm:0x8a909a,boot:0x3a3a42,helm:rnd()<.5?0x9aa0aa:0xc8ccd4,plume:gc});Object.assign(o,{hat:rnd()<.6?'knight':null,wpn:rnd()<.7?'sword':'spear',shield:gc,cape:gc,pauldron:0x7a7e88});break;
+    case 'mage':Object.assign(c,{legs:0x2a2a3a,top:pick(CLOTH),hat:pick(CLOTH)});c.robe=c.top;Object.assign(o,{robe:true,hat:rnd()<.6?'wizard':null,wpn:'staff',orb:pick([0xb070ff,0xff7a3a,0x7ff4ff,0xffe080])});if(rnd()<.5)o.cape=gc;break;
+    case 'healer':Object.assign(c,{legs:0xe8e0d0,top:0xf0e8dc,robe:0xe8e0d0,hat:gc});Object.assign(o,{robe:true,hat:rnd()<.4?'band':null,wpn:'staff',orb:0xffe080});break;
+    case 'archer':Object.assign(c,{legs:pick(LEATH),top:pick([0x4a7a3a,0x3a5a2a,0x6a7a3a]),hat:pick([0x3a6a2a,0x2e4a2a])});Object.assign(o,{hat:rnd()<.5?'hood':null,wpn:'bow'});break;
+    case 'rogue':Object.assign(c,{legs:0x2a2a30,top:pick([0x2a2a3a,0x3a2a3a,0x1e2a2a]),hat:0x1e1e26,boot:0x1a1a1e});Object.assign(o,{hat:rnd()<.5?'hood':null,wpn:'dagger',cape:rnd()<.5?gc:null});break;
+    case 'lancer':Object.assign(c,{legs:pick(LEATH),top:pick(CLOTH),arm:0x8a909a});Object.assign(o,{wpn:'spear',pauldron:0x8a8e98,shield:rnd()<.4?gc:null});break;
+    case 'dwarf':Object.assign(c,{legs:pick(LEATH),top:pick([0x8a5a2a,0x6a6a3a,0x7a4a2a]),boot:0x3a2418});Object.assign(o,{scale:.78,w:1.35,leg:.55,hat:rnd()<.7?'helmet':null,beard:pick([0xc8642c,0x8a8a8a,0x3a2a1a,0xe8d890]),bl:.55,wpn:'axe',long:false,tail:false});break;
+    case 'great':Object.assign(c,{legs:0x3a3a42,top:pick([0x4a4a52,0x5a3a2a]),arm:0x6a6e78,boot:0x2a2a2e});Object.assign(o,{wpn:'great',pauldron:0x6a6e78,cape:rnd()<.6?gc:null});break;
+    default:Object.assign(c,{legs:pick(LEATH),top:pick([...LEATH,...CLOTH]),boot:0x2e2018});Object.assign(o,{wpn:'sword',cape:rnd()<.5?gc:null,shield:rnd()<.3?gc:null})}
+  o.c=c;o.scale=(o.scale||1)*R(.92,1.06);o.tag={name:nextName(),guild:G,lv:5+(rnd()*40|0),hp:rnd()<.8?R(.75,1):R(.2,.7)};return Object.assign(o,extra)}
+function folk(extra){const c={skin:pick(SKINS),hair:pick(HAIRS),legs:pick(LEATH),top:pick([0x9a7a4e,0x7a8a9a,0xb85a3a,0x5a7a5a,0xc8b890,0x8a5a7a]),belt:0x4a2c18};const kid=rnd()<.18;
+  return Object.assign({c,long:rnd()<.45,apron:rnd()<.3?pick([0xe8dcc0,0xd8d0c0]):null,basket:rnd()<.3,hat:rnd()<.15?'straw':null,beard:!kid&&rnd()<.15?pick([0x8a8a8a,0x3a2a1a]):null,scale:kid?.66:R(.9,1.02)},extra)}
+const WALKSP=()=>R(.85,1.3);
+function randLoop(cx,cz,rx,rz,n,obs=[]){for(let k=0;k<300;k++){const pts=[];for(let i=0;i<n;i++){const a=i/n*6.283+R(-.4,.4),r=R(.35,1);pts.push([cx+Math.sin(a)*rx*r,cz+Math.cos(a)*rz*r])}
+  let ok=true;for(let i=0;i<n&&ok;i++){const sg=[pts[i],pts[(i+1)%n]];for(const[ox,oz,or]of obs)if(distTo(sg,ox,oz)<or){ok=false;break}}if(ok)return rnd()<.5?pts:pts.reverse()}return null}
+function wander(cx,cz,rx,rz,n,obs,advChance){for(let i=0;i<n;i++){const p=randLoop(cx,cz,rx,rz,5,obs);if(!p)continue;const o={path:p,sp:WALKSP(),d:R(0,80)};
+  npc(rnd()<advChance?adv(pick(CLASSES),rnd()<.65?pick(GUILDS):null,o):folk(o))}}
+function chat(x,z,n,G,folks){const ws=[];for(let i=0;i<n;i++){const a=i/n*6.283+R(-.2,.2),px=x+Math.sin(a)*.95,pz=z+Math.cos(a)*.95,o={at:[px,pz],face:Math.atan2(x-px,z-pz),idle:true};
+  ws.push(npc(folks?folk(o):adv(pick(CLASSES),G===undefined?(rnd()<.6?pick(GUILDS):null):G,o)))}return ws}
+const FORM=[[0,0],[1,-.8],[1,.8],[2,-.8],[2,.8]];
+function party(path,n,o={}){const G=o.g===undefined?(rnd()<.75?pick(GUILDS):null):o.g,sp=o.sp||R(1,1.25),d0=o.d??R(0,400);
+  for(let i=0;i<n;i++){const[row,lat]=FORM[i];npc(adv(i?pick(['mage','healer','archer','rogue','dwarf','sword','lancer']):pick(['knight','sword','great','lancer']),G,{path,sp,d:d0-row*1.7,lat}))}}
+const outBack=r=>r.concat(r.slice(1,-1).reverse());
+const gy=(x,z)=>{let h=Hg(x,z);for(const b of BRIDGES)if(h<1.25&&Math.abs(x-b[0])<9.6&&Math.abs(z-b[1])<9.6)h=1.25;return h};
+
+/* the guild plaza, south-west of the square */
+const GP=[-34,33];
+{const[x,z]=GP;const g=new THREE.CircleGeometry(12.5,36);g.rotateX(-Math.PI/2);const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){const px=p.getX(i)+x,pz=p.getZ(i)+z;p.setXYZ(i,px,H(px,pz)+.06,pz)}g.computeVertexNormals();const m=new THREE.Mesh(g,M(0xffffff,rep(cobT,10,10)));m.receiveShadow=true;S.add(m);walkMeshes.push(m)}
+// the teleport gate, 転移門
+const gate=(()=>{const[x,z]=GP,y=H(x,z),g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=Math.PI/2;S.add(g);const St=M(0xd8d4c4,rockT);
+  cyl(3.6,3.9,.4,St,0,.2,0,g,16);cyl(2.6,2.8,.25,M(0xb8b4a2,rockT),0,.5,0,g,16);
+  const rune=put(new THREE.RingGeometry(1.9,2.3,24),new THREE.MeshBasicMaterial({color:0x7ff4ff,transparent:true,opacity:.8,depthWrite:false,side:THREE.DoubleSide}),0,.66,0,g);rune.rotation.x=-Math.PI/2;rune.castShadow=false;
+  [-1,1].forEach(d=>{box(.7,5.4,.7,St,2.9*d,2.7,0,g);box(1,.4,1,St,2.9*d,5.5,0,g);const cr=put(new THREE.OctahedronGeometry(.32,0),glowM(0x7ff4ff),2.9*d,6.1,0,g);cr.castShadow=false});
+  const ring=put(new THREE.TorusGeometry(2.5,.28,6,28),M(0xc8c4b4,rockT),0,3.4,0,g);
+  const disc=put(new THREE.CircleGeometry(2.25,28),new THREE.MeshBasicMaterial({color:0x7ff4ff,transparent:true,opacity:.35,depthWrite:false,side:THREE.DoubleSide}),0,3.4,0,g);disc.castShadow=false;
+  const beam=put(new THREE.CylinderGeometry(1.6,1.6,14,12,1,true),new THREE.MeshBasicMaterial({color:0xbff8ff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}),0,7,0,g);beam.castShadow=false;
+  const top=put(new THREE.OctahedronGeometry(.55,0),glowM(0xbff8ff),0,6.6,0,g);top.castShadow=false;
+  const L=new THREE.PointLight(0x7ff4ff,1,14,2);L.position.set(x,y+3,z);S.add(L);
+  {const sg=new THREE.Group();sg.position.set(4.6,0,1.6);g.add(sg);box(.22,2.2,.22,M(0x5a3c22),0,1.1,0,sg);signBoard('転移門',100,1.8,0,2.3,0,sg)}
+  const N=50,pp=new Float32Array(N*3),pd=[];for(let i=0;i<N;i++)pd.push([R(0,6.3),R(.3,2.2),rnd()]);const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
+  const pts=new THREE.Points(pg,new THREE.PointsMaterial({color:0xbff8ff,size:2,sizeAttenuation:false,transparent:true,opacity:.85,depthWrite:false}));S.add(pts);
+  anims.push(t=>{ring.rotation.z=Math.sin(t*.3)*.08;disc.material.opacity=.28+.12*Math.sin(t*2.2);rune.rotation.z=t*.4;top.rotation.y=t*1.5;top.position.y=6.6+Math.sin(t*1.3)*.2;
+    const k=(t%7)/7,f=k<.12?Math.sin(k/.12*Math.PI):0;beam.material.opacity=f*.5;beam.scale.set(1-f*.3,1,1-f*.3);L.intensity=1+f*3;
+    for(let i=0;i<N;i++){const d=pd[i],v=(d[2]+t*.18)%1;pp.set([x+Math.cos(d[0]+t*.5)*d[1],y+.7+v*5,z+Math.sin(d[0]+t*.5)*d[1]],i*3)}pg.attributes.position.needsUpdate=true});
+  return{x,z}})();
+// the adventurers' guild hall, 冒険者ギルド
+{const x=GP[0]-14,z=GP[1],y=H(x,z),g=new THREE.Group();g.position.set(x,y,z);g.rotation.y=Math.PI/2;S.add(g);
+  const Wd=13,D=8,St=M(0xa8a490,rockT),Pl2=M(0xffffff,rep(plasterT,Wd/2.6,1.3));
+  box(Wd+.8,1.6,D+.8,St,0,-.2,0,g);box(Wd,3.4,D,M(0xffffff,rep(stoneT,4,1.2)),0,2.3,0,g);box(Wd+.6,3.2,D+.6,Pl2,0,5.6,0,g);
+  box(Wd+.9,.3,D+.9,M(0x5a3c22,woodT),0,4,0,g);
+  prism(Wd+1.4,D+1.8,4,M(0xffffff,rep(tileT,4,2)),0,7.2,0,g);
+  // front gable over the door
+  // the door
+  box(2.6,3,.2,M(0xffffff,woodT),0,2.1,D/2+.05,g);{const a=put(new THREE.CylinderGeometry(1.3,1.3,.25,16,1,false,-Math.PI/2,Math.PI),M(0x7c806c,rockT),0,3.6,D/2+.1,g);a.rotation.x=Math.PI/2}
+  box(.1,2.6,.24,M(0x2a2a2e),0,2.1,D/2+.12,g);
+  [1,.7,.4].forEach((h,i)=>box(4.2+i*.8,.3,.7,St,0,.6-i*.3+.15-.3,D/2+.75+i*.6,g).userData.noCol=1);
+  signBoard('冒険者ギルド',220,4.6,0,4.75,D/2+1.48,g);
+  // windows, banners of the four guilds
+  [-5,-3.3,3.3,5].forEach(dx=>win(dx,2.6,D/2+.03,g,.8,1.2));
+  [-4,4].forEach(dx=>win(dx,5.8,D/2+.33,g,.9,1.1));
+  GUILDS.forEach((G,i)=>{const dx=[-6,-2.6,2.6,6][i];box(.08,.08,.5,M(0x2a2a2e),dx,7,D/2+.45,g);guildBanner(G,dx,5.85,D/2+.66,0,1.2,2.4,g)});
+  // lanterns by the door
+  [-1.9,1.9].forEach(dx=>{box(.32,.44,.32,M(0x2a2420),dx,3.3,D/2+.4,g);box(.22,.32,.34,glowM(0xffc060),dx,3.3,D/2+.4,g)});
+  g.updateMatrixWorld();const lp=new THREE.Vector3(0,3.2,D/2+1.2).applyMatrix4(g.matrixWorld);const LL=new THREE.PointLight(0xffa850,.6,9,2);LL.position.copy(lp);S.add(LL);nightHooks.push(n=>LL.intensity=n?1.6:.6);
+  box(.8,2.4,.8,M(0x6e7262,rockT),-4,9.2,-1.6,g);const sp=new THREE.Vector3(-4,10.5,-1.6).applyMatrix4(g.matrixWorld);smoke(sp.x,sp.y,sp.z,6);
+  // a tall tower at the corner with a big flag
+  box(3,12,3,St,Wd/2-1,6,-D/2+1.2,g);box(3.6,.4,3.6,M(0x8a8a7e,rockT),Wd/2-1,12.2,-D/2+1.2,g);put(new THREE.ConeGeometry(2.7,3.2,4),M(0xffffff,rep(slateT,2,2)),Wd/2-1,14,-D/2+1.2,g).rotation.y=.78;
+  cyl(.06,.06,4,M(0x3a3a40),Wd/2-1,17.4,-D/2+1.2,g,5);guildBanner(GUILDS[1],Wd/2-1,18.2,-D/2+1.9,Math.PI/2,1.4,1.0,g)}
+// the party recruitment board, パーティ募集
+{const x=GP[0]-8,z=GP[1]-8.5,g=new THREE.Group();g.position.set(x,H(x,z),z);g.rotation.y=Math.atan2(GP[0]-x,GP[1]-z);S.add(g);
+  [-1.8,1.8].forEach(d=>box(.25,3.4,.25,M(0x5a3c22,woodT),d,1.7,0,g));box(3.8,2.2,.15,M(0xffffff,rep(notesT,1.3,1)),0,2,0,g);prism(4.4,1,.6,M(0xffffff,rep(tileT,2,1)),0,3.4,0,g);signBoard('パーティ募集',200,2.8,0,3.25,.5,g)}
+// benches
+[[GP[0]+7,GP[1]-6,.8],[GP[0]+8,GP[1]+5,-.9],[GP[0]-6,GP[1]+8,2.6]].forEach(([x,z,ry])=>{const g=new THREE.Group();g.position.set(x,H(x,z),z);g.rotation.y=ry;S.add(g);box(2.2,.12,.6,M(0xffffff,woodT),0,.55,0,g);[-.9,.9].forEach(d=>box(.12,.55,.5,M(0x5a3c22),d,.27,0,g))});
+// guild houses around the plaza, each with its flag
+[[GP[0]+5,GP[1]-11,GUILDS[0]],[GP[0]-7,GP[1]-11,GUILDS[2]],[GP[0]-7,GP[1]+12,GUILDS[1]]].forEach(([x,z,G],i)=>{
+  house(x,z,{ry:Math.atan2(GP[0]-x,GP[1]-z),w:6,d:4.6,h:3,two:true,tile:i!==2,sign:G.name,cw:170,sw:3.2,lamp:true,chim:i===1});
+  const fx=x+(GP[0]-x)*.28+2.6,fz=z+(GP[1]-z)*.28,fy=H(fx,fz);cyl(.07,.09,6.5,M(0x3a3a40),fx,fy+3.25,fz,null,6);ball(.14,M(0xd8b848),fx,fy+6.55,fz);
+  box(1.4,.06,.06,M(0x3a3a40),fx,fy+6.3,fz);guildBanner(G,fx,fy+5.1,fz,Math.atan2(GP[0]-fx,GP[1]-fz),1.3,2.6)});
+// the merchant guild's stall with its banner
+stall(GP[0]+9,GP[1]-2,-Math.PI/2+.1,GUILDS[3].hex);stall(GP[0]+8.6,GP[1]+2.6,-Math.PI/2-.2,0x8a4ac0);
+{const fx=GP[0]+10.4,fz=GP[1]+.3,fy=H(fx,fz);cyl(.07,.09,5,M(0x3a3a40),fx,fy+2.5,fz,null,6);guildBanner(GUILDS[3],fx,fy+3.7,fz,-Math.PI/2,1.1,2.2)}
+// torches around the plaza
+[[GP[0]+6,GP[1]+9],[GP[0]+6,GP[1]-9],[GP[0]-3,GP[1]-10],[GP[0]-3,GP[1]+10]].forEach(([x,z])=>torch(x,H(x,z),z,false));
+
+/* the adventurers' camp on the southern road */
+const CAMP2=[15,46];
+{const[x,z]=CAMP2,y=H(x,z);
+  [[0,-4.6,0xc8b890],[4.4,.8,0x8a4a3a],[-4.4,1,0x5a7a8a]].forEach(([dx,dz,c])=>{const g=new THREE.Group();g.position.set(x+dx,H(x+dx,z+dz),z+dz);S.add(g);g.lookAt(x,g.position.y,z);
+    const t=prism(3.4,3,2.2,M(c),0,0,0,g);t.rotation.y=Math.PI/2;box(.9,1.3,.05,M(0x2a2018),0,.65,1.72,g)});
+  [0,1.2,2.4].forEach(a=>{const l=cyl(.12,.12,1.2,M(0x5a4030,woodT),x+Math.cos(a)*.25,y+.15,z+Math.sin(a)*.25,null,5);l.rotation.z=Math.PI/2;l.rotation.y=a;l.userData.noCol=1});
+  for(let i=0;i<8;i++){const a=i/8*6.3;ball(.2,M(0x8c8e78,rockT),x+Math.cos(a)*.75,y+.1,z+Math.sin(a)*.75).userData.noCol=1}
+  const f1=put(new THREE.ConeGeometry(.42,.9,5),glowM(0xff7a24),x,y+.6,z),f2=put(new THREE.ConeGeometry(.22,.6,5),glowM(0xffe27a),x,y+.5,z);f1.castShadow=f2.castShadow=false;f1.userData.noCol=f2.userData.noCol=1;
+  const L=new THREE.PointLight(0xff8a3a,1.4,10,2);L.position.set(x,y+1.4,z);S.add(L);torches.push({f1,f2,L,x,y:y+1,z,ph:rnd()*9});
+  [[2,-2],[-2.2,-1.8],[1.8,2.2],[-1.6,2.4]].forEach(([dx,dz],i)=>{const l=box(1.6,.35,.4,M(0x6a4a2c,woodT),x+dx*1.05,y+.17,z+dz*1.05);l.rotation.y=Math.atan2(dx,dz)+Math.PI/2;l.userData.noCol=1});
+  const G=GUILDS[2];[[2,-2],[-2.2,-1.8],[1.8,2.2],[-1.6,2.4]].forEach(([dx,dz],i)=>{const px=x+dx*.9,pz=z+dz*.9;npc(adv(['archer','sword','healer','dwarf'][i],G,{at:[px,pz],face:Math.atan2(x-px,z-pz),idle:true,sit:true}))});
+  {const fx=x+3.6,fz=z-3.2,fy=H(fx,fz);cyl(.06,.08,4.4,M(0x5a3c22),fx,fy+2.2,fz,null,5);guildBanner(G,fx,fy+3.4,fz,-.6,.9,1.8)}
+  box(1,1,1,M(0xffffff,woodT),x-5.6,y+.5,z-2).rotation.y=.4;cyl(.5,.45,1.2,M(0xffffff,woodT),x-5.4,y+.6,z-.6,null,10)}
+
+/* people everywhere */
+// the village square
+const vObs=[[-4,22,2.8],[-6,17,.9],[8.5,20,.9],[-1.5,28.5,.9],[4.6,28.5,.9],[9,10.5,.9],[12.5,15.5,2.4],[13.5,7,2.8],[-.1,7.4,1.5],[2.7,7.9,1.5],[-3,20.4,1.2],[11.2,14.6,1.2],[-9.2,10.6,1.2],[5.5,23.5,1.8],[-.8,13.2,1.8]];
+wander(2,18,8,9,12,vObs,.55);
+chat(5.5,23.5,3);chat(-.8,13.2,3,null,true);
+// a party getting ready at the dungeon stairs
+{const G=GUILDS[0];[[-6.8,4.2,'knight'],[-5.6,5.4,'mage'],[-7.6,5.6,'healer'],[-6.2,6.6,'great']].forEach(([x,z,c])=>npc(adv(c,G,{at:[x,z],face:Math.atan2(-3.4-x,-1-z)+R(-.3,.3),idle:true})))}
+// the guild plaza
+const gObs=[[GP[0],GP[1],4.6],[GP[0]-8,GP[1]-8.5,2.6],[GP[0]+9,GP[1]-2,2.4],[GP[0]+8.6,GP[1]+2.6,2.4],[GP[0]+4,GP[1]+6,1.8],[GP[0]-4,GP[1]-5,1.8],[GP[0]+7,GP[1]-6,1.6],[GP[0]+8,GP[1]+5,1.6],[GP[0]-6,GP[1]+8,1.6],[GP[0]-6.6,GP[1],3.4],[GP[0]-8,GP[1],2.6],[-29,22,5],[-41,22,5],[-41,45,5],[-27.8,25.1,.9],[-38.4,24.4,.9],[-36.4,42.4,.9],[GP[0]+6,GP[1]+9,.9],[GP[0]+6,GP[1]-9,.9],[GP[0]-3,GP[1]-10,.9],[GP[0]-3,GP[1]+10,.9]];
+wander(GP[0],GP[1],9.5,9.5,12,gObs,.85);
+chat(GP[0]+4,GP[1]+6,4);chat(GP[0]-4,GP[1]-5,3,GUILDS[1]);
+[0,1,2].forEach(i=>{const px=GP[0]-8+(i-1)*1.1,pz=GP[1]-6.6;npc(adv(pick(CLASSES),pick(GUILDS),{at:[px,pz],face:Math.atan2((GP[0]-8)-px,(GP[1]-8.5)-pz),idle:true}))});
+[-1,1].forEach(s=>npc(adv('knight',GUILDS[1],{at:[GP[0]-6.6,GP[1]+s*2.4],face:Math.PI/2,idle:true})));
+// a path between the square and the plaza, and from the plaza to the camp
+const LINK=[[-6,24],[-14,27],[-22,30],[GP[0]+6,GP[1]]];
+for(let i=0;i<5;i++)npc(rnd()<.6?adv(pick(CLASSES),rnd()<.6?pick(GUILDS):null,{path:outBack(LINK),sp:WALKSP(),d:R(0,60),lat:R(-1.2,1.2)}):folk({path:outBack(LINK),sp:WALKSP(),d:R(0,60),lat:R(-1.2,1.2)}));
+party(outBack(LINK),4,{d:10});party(outBack(LINK),3,{d:38});
+// parties on every road out of the village
+ROADS.forEach((r,i)=>{const p=outBack(r);const len=loop(p).tot;
+  party(p,3+(rnd()*3|0),{d:R(0,len)});party(p,3+(rnd()*3|0),{d:R(0,len)});
+  for(let k=0;k<2;k++)npc(rnd()<.5?adv(pick(CLASSES),rnd()<.5?pick(GUILDS):null,{path:p,sp:WALKSP(),d:R(0,len),lat:R(-1.4,1.4)}):folk({path:p,sp:R(.8,1),d:R(0,len),lat:R(-1.4,1.4)}))});
+// the castle town gets busy
+{const tl=[[57,-20],[57,6],[62,30],[72,34],[62,30],[57,6]];
+  for(let i=0;i<12;i++){const o={path:tl,sp:WALKSP(),d:R(0,120),lat:R(-.9,.9)};npc(rnd()<.4?adv(pick(CLASSES),rnd()<.6?pick(GUILDS):null,o):folk(o))}
+  party(tl,4,{d:20,g:GUILDS[1]});
+  [[53.5,-14],[53.5,2],[66,-12.4]].forEach(([x,z])=>chat(x,z,2,null,true));chat(62,-10.5,3);}
+// harbor, farms, academy
+[[-78,80],[-70,92],[-86,88]].forEach(([x,z],i)=>chat(x,z,2,null,true));
+[[-140,8],[-121,38],[-158,48],[-136,56]].forEach(([x,z])=>npc(folk({at:[x,z],idle:true,hat:'straw',basket:true})));
+{const[ax,az]=AC;const lp=[[ax-10,az+7],[ax+10,az+7],[ax+10,az+24],[ax-10,az+24]];for(let i=0;i<5;i++)npc(adv('mage',null,{path:lp,sp:R(.7,.95),d:i*14+5,lat:R(-1,1),scale:.8}));chat(ax+5,az+26,3,null)}
+// the two at the dungeon mouth are your party
+const PARTY=[{name:'Kaito',lv:14,hp:.92},{name:'Mira',lv:13,hp:.78}];
+const stillTags=[];[0,1].forEach(i=>{const g=people[i].g.parent;stillTags.push({g,tag:addTag(g,{...PARTY[i],guild:null,col:'#6ae0ff'},[3.3,3.75][i])})});
+let nearGate=false;anims.push(()=>{const n=Math.hypot(cam.position.x-gate.x,cam.position.z-gate.z)<3.4;if(n!==nearGate){nearGate=n;hint.textContent=n?'転移門 · Işınlan menüsünden gideceğin yeri seç':hint.textContent;hint.style.opacity=n?1:0;trv.style.borderColor=n?'#7ff4ff':''}});
+REGIONS.unshift(['Lonca meydanı',GP[0],GP[1],17],['Maceracı kampı',CAMP2[0],CAMP2[1],13]);
+PLACES.splice(1,0,['Lonca meydanı',GP[0]+11,GP[1]+9,faceTo(GP[0]+11,GP[1]+9,GP[0]-6,GP[1]-1),.12],['Maceracı kampı',CAMP2[0]+1,CAMP2[1]+10,faceTo(CAMP2[0]+1,CAMP2[1]+10,CAMP2[0],CAMP2[1]),-.12]);
+anims.push(t=>{for(const f of waveFlags){const a=f.m.geometry.attributes.position.array,b=f.base;for(let i=0;i<a.length;i+=3){const v=(f.bh/2-b[i+1])/f.bh;a[i+2]=Math.sin(t*2.2+v*3+f.ph+b[i]*2)*.14*v}f.m.geometry.attributes.position.needsUpdate=true}});
 /* ---------- light ---------- */
 const hemi=new THREE.HemisphereLight(0xcfe2ff,0x6a5a40,.55);S.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,.95);sun.position.set(18,30,26);sun.target.position.set(2,0,10);S.add(sun,sun.target);
@@ -1030,7 +1221,7 @@ const mapC=document.getElementById('map'),mctx=mapC.getContext('2d'),MS=180,MR=3
     let c=h<WATER_Y+.15?[70,130,180]:h>36?[236,240,244]:h>20?[130,130,118]:h<WATER_Y+.9?[200,180,138]:[86+h*2,140-h,62];const i=(py*MS+px)*4;img.data.set([c[0],c[1],c[2],255],i)}
   g.putImageData(img,0,0);const W2=(x,z)=>[(x-VX+MR)/(2*MR)*MS,(z-VZ+MR)/(2*MR)*MS];
   g.strokeStyle='#8a6a40';g.lineWidth=1.5;ROADS.forEach(r=>{g.beginPath();r.forEach(([x,z],i)=>{const[a,b]=W2(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()});
-  g.fillStyle='#e8c070';let[a,b]=W2(VX,VZ);g.fillRect(a-3,b-3,6,6);g.fillStyle='#e8e4dc';[a,b]=W2(73.4,12);g.fillRect(a-3,b-4,6,8)}
+  g.fillStyle='#e8c070';let[a,b]=W2(VX,VZ);g.fillRect(a-3,b-3,6,6);g.fillStyle='#e8e4dc';[a,b]=W2(73.4,12);g.fillRect(a-3,b-4,6,8);[a,b]=W2(GP[0],GP[1]);g.fillStyle='#7ff4ff';g.fillRect(a-2,b-2,4,4)}
 const W2=(x,z)=>[(x-VX+MR)/(2*MR)*MS,(z-VZ+MR)/(2*MR)*MS];let mapOn=true,mapTick=0;const whereEl=document.getElementById('where');
 document.getElementById('bMap').onclick=e=>{mapOn=!mapOn;document.getElementById('mapBox').style.display=mapOn?'':'none';e.currentTarget.setAttribute('aria-pressed',mapOn)};
 function drawMap(){mctx.drawImage(mapBase,0,0);const[a,b]=W2(Pl.x,Pl.z);mctx.save();mctx.translate(a,b);mctx.rotate(-yaw);
@@ -1040,10 +1231,12 @@ const bN=document.getElementById('bNight'),bL=document.getElementById('bLine');
 bN.onclick=()=>{night=!night;bN.setAttribute('aria-pressed',night);bN.textContent=night?'Gündüz':'Gece';
   skyMat.map=night?skyNight:skyDay;skyMat.needsUpdate=true;sun.intensity=night?.14:.95;sun.color.set(night?0x8090d0:0xfff0d0);
   hemi.intensity=night?.16:.55;hemi.color.set(night?0x5060a0:0xcfe2ff);dust.visible=!night;S.fog.color.set(night?0x1a1e38:0xbcd6ea);wins.forEach(m=>m.emissiveIntensity=night?1.2:.25);lampLs.forEach(L=>L.intensity=night?1.3:0);nightHooks.forEach(f=>f(night))};
+const bT=document.getElementById('bTag');bT.onclick=()=>{labelsOn=!labelsOn;bT.setAttribute('aria-pressed',labelsOn);document.getElementById('hud').style.display=labelsOn?'':'none'};
 bPix.onclick=()=>{PX=PX>=6?2:PX+1;size()};
 bL.onclick=()=>{const on=post.uniforms.line.value<.5;post.uniforms.line.value=on?1:0;bL.setAttribute('aria-pressed',on)};
 
 /* ---------- loop ---------- */
+let labelsOn=true;const CULL2=110*110,TAG2=24*24;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clock=new THREE.Clock();let inK=0;const fogIn=new THREE.Color(0x1a1410);
 msg.remove();
@@ -1082,9 +1275,15 @@ function tick(){const dt=Math.min(clock.getDelta(),.05),t=reduce?1:clock.elapsed
       p.cape.geometry.attributes.position.needsUpdate=true;p.cape.geometry.computeVertexNormals()}});
   const ba=banner.geometry.attributes.position;for(let i=0;i<ba.count;i++){const y=ba.getY(i);ba.setZ(i,Math.sin(t*1.5+y*1.2)*.08*(1.5-y)/3)}ba.needsUpdate=true;
   chef.rotation.y=Math.sin(t*.6)*.25;
-  for(const w of walkers){if(w.path){w.d+=w.sp*dt;const[x,z,dx,dz]=at(w.path,w.d);w.g.position.set(x,H(x,z),z);const a=Math.atan2(dx,dz);let da=a-w.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));w.g.rotation.y+=da*Math.min(1,dt*6);
-      w.ph+=dt*w.sp*5.5;const s=Math.sin(w.ph);w.legs[0].rotation.x=s*.6;w.legs[1].rotation.x=-s*.6;w.arms[0].rotation.x=-s*.5;w.arms[1].rotation.x=s*w.swing;w.body.position.y=Math.abs(Math.cos(w.ph))*.05}
+  {const px=cam.position.x,pz=cam.position.z;for(const w of walkers){let x,z;
+    if(w.path){w.d+=w.sp*dt;const r=at(w.path,w.d),dx=r[2],dz=r[3];x=r[0];z=r[1];if(w.lat){const l=Math.hypot(dx,dz)||1;x+=dz/l*w.lat;z-=dx/l*w.lat}
+      w.g.position.set(x,gy(x,z),z);const a=Math.atan2(dx,dz);let da=a-w.g.rotation.y;da=Math.atan2(Math.sin(da),Math.cos(da));w.g.rotation.y+=da*Math.min(1,dt*6)}
+    else{x=w.g.position.x;z=w.g.position.z}
+    const dd=(x-px)*(x-px)+(z-pz)*(z-pz),vis=dd<CULL2;w.g.visible=vis;if(!vis)continue;if(w.tag)w.tag.visible=labelsOn&&dd<TAG2&&dd>12;
+    if(w.path){w.ph+=dt*w.sp*5.5;const s=Math.sin(w.ph);w.legs[0].rotation.x=s*.6;w.legs[1].rotation.x=-s*.6;w.arms[0].rotation.x=-s*.5;w.arms[1].rotation.x=s*w.swing;w.body.position.y=Math.abs(Math.cos(w.ph))*.05}
+    else if(w.sit)w.head.rotation.y=Math.sin(t*.4+w.ph)*.3;
     else{w.head.rotation.y=Math.sin(t*.5+w.ph)*.5;w.arms[1].rotation.x=Math.sin(t*.8+w.ph)*.08}}
+    for(const s of stillTags)s.tag.visible=labelsOn&&(s.g.position.x-px)**2+(s.g.position.z-pz)**2<TAG2}
   {cat.d+=.7*dt;const[x,z,dx,dz]=at(cat.path,cat.d);cat.g.position.set(x,0,z);cat.g.rotation.y=Math.atan2(dx,dz);const s=Math.sin(t*9);
     cat.legs.forEach((l,i)=>l.rotation.x=(i===0||i===3?s:-s)*.5);cat.tail.forEach((p,i)=>p.rotation.y=Math.sin(t*2.5-i*.7)*.35);cat.h.rotation.y=Math.sin(t*.7)*.3}
   {const a=t*.11,r=34;dragon.g.position.set(CX+Math.cos(a)*r,16+Math.max(0,-Math.sin(a))*24+Math.sin(t*.6)*1.5,CZ-8+Math.sin(a)*r);dragon.g.rotation.set(0,Math.atan2(-Math.sin(a),Math.cos(a)),-.22);
