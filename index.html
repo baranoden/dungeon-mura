@@ -103,7 +103,7 @@ const ren=new THREE.WebGLRenderer({antialias:false});
 ren.setPixelRatio(1);ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.BasicShadowMap;
 stage.appendChild(ren.domElement);
 const S=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(56,1,0.3,700);
+const cam=new THREE.PerspectiveCamera(56,1,0.3,1300);
 const CAMP=new THREE.Vector3(1.4,1.8,15.6);let yaw=(+new URLSearchParams(location.search).get('yaw')||0)*Math.PI/180,yawT=yaw;const look=new THREE.Vector3();
 
 /* ---------- textures ---------- */
@@ -170,6 +170,12 @@ function polyline(pts,n){const c=new THREE.CatmullRomCurve3(pts.map(([x,z])=>new
 function distTo(line,x,z){let best=1e9;for(let i=0;i<line.length-1;i++){const[ax,az]=line[i],[bx,bz]=line[i+1];const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;let k=((x-ax)*dx+(z-az)*dz)/l;k=clamp(k,0,1);const ex=ax+dx*k-x,ez=az+dz*k-z,d=ex*ex+ez*ez;if(d<best)best=d}return Math.sqrt(best)}
 const RIVER=polyline([[95,-230],[86,-140],[68,-80],[56,-46],[54,-30],[54,-10],[54,10],[54,30],[54,42],[57,58],[50,78],[30,96],[4,108],[-45,118],[-85,114]],200);
 const LAKE=[-115,115,40];const WATER_Y=-1.2;
+const AB=[30,440],ABR=44,ABY=-150,SEA_X=358,ISLES=[[440,-170,34,10,'tree'],[478,-10,28,7,'winter'],[425,150,36,6,'port'],[492,290,24,5,'fair'],[405,380,14,9,'arch']],NV=[-410,0],RC=[-395,365],SC=[-60,-235],SCY=150;
+const inAbyss=(x,z)=>Math.hypot(x-AB[0],z-AB[1])<ABR+.5;
+function REGCOL(x,z,h){const da=Math.hypot(x-AB[0],z-AB[1]);if(da<ABR)return 0x141828;
+  if(x>360)for(const I of ISLES)if(I[4]==='winter'&&Math.hypot(x-I[0],z-I[1])<I[2]+2&&h>WATER_Y+.9)return 0xeef2f6;
+  const dr=Math.hypot(x-RC[0],z-RC[1]);if(dr<112){const n=fbm(x*.3,z*.3);return n>.58?0x5a7a3a:n>.44?0x76766c:0x64645e}
+  if(x<-300&&Math.abs(z-NV[1])<44&&h<9&&h>WATER_Y+.9)return fbm(x*.1,z*.1)>.5?0x6aa048:0x5e9440;return null}
 function H(x,z){const dv=Math.hypot(x-VX,z-VZ);
   let h=(fbm(x*.011+7.3,z*.011+3.1)-.42)*30+(fbm(x*.05+1,z*.05+9)-.45)*4;h=h<0?h*.1+.3:h+.3;
   h+=sm(-45,-150,z)*(26+fbm(x*.02,z*.02)*52);
@@ -184,17 +190,22 @@ function H(x,z){const dv=Math.hypot(x-VX,z-VZ);
   {const d=Math.hypot(x-30,z+258);if(d<60)h=mix(h,38,sm(58,36,d))}
   h=mix(h,-6,sm(LAKE[2]+14,LAKE[2]-6,Math.hypot(x-LAKE[0],z-LAKE[1])));h=mix(h,1.3+fbm(x*.2,z*.2)*.6,sm(10,6,Math.hypot(x+108,z-103)));
   h=mix(h,-3.6,sm(11,4,distTo(RIVER,x,z)));if(z>-30&&z<42&&x>44&&x<66)h=x>47.5&&x<60.5?-3.6:Math.max(h,0);
+  {const d=Math.hypot(x-AB[0],z-AB[1]);if(d<130)h=mix(h,7+fbm(x*.05,z*.05)*2,sm(115,85,d))}
+  if(x>300){h=mix(h,-11+fbm(x*.03,z*.03)*3,sm(SEA_X-22,SEA_X+16,x));for(const I of ISLES){const d=Math.hypot(x-I[0],z-I[1]);if(d<I[2]+16)h=Math.max(h,mix(-11,I[3]+fbm(x*.06+I[0],z*.06)*I[3]*.6,sm(I[2]+12,I[2]-10,d)))}}
+  if(x<-280&&Math.abs(z-NV[1])<170){const az=Math.abs(z-NV[1]),vh=1.4+fbm(x*.04,z*.04)*1.4+sm(42,74,az)*(38+fbm(x*.03+4,z*.03)*26)+sm(-468,-492,x)*56;h=mix(h,vh,sm(-286,-336,x)*sm(160,128,az));
+    if(x<-330&&x>-470&&az<50)h=mix(h,-3.2,sm(4.5,2.5,Math.abs(z-(NV[1]+6*Math.sin(x*.03)))));h=mix(h,-4,sm(13,9,Math.hypot(x+466,z-NV[1])))}
+  {const d=Math.hypot(x-RC[0],z-RC[1]);if(d<150)h=mix(h,1.3+fbm(x*.12,z*.12)*.5,sm(145,112,d))}
   return h}
-const WORLD=640,SEG=200,HG=new Float32Array((SEG+1)*(SEG+1)),CELL=WORLD/SEG,GX0=VX-WORLD/2,GZ0=VZ-WORLD/2;
+const WORLD=1040,SEG=325,HG=new Float32Array((SEG+1)*(SEG+1)),CELL=WORLD/SEG,GX0=VX-WORLD/2,GZ0=VZ-WORLD/2;
 function Hg(x,z){const gx=(x-GX0)/CELL,gz=(z-GZ0)/CELL,i=clamp(Math.floor(gx),0,SEG-1),j=clamp(Math.floor(gz),0,SEG-1),fx=gx-i,fz=gz-j,W1=SEG+1;
   const ha=HG[i+W1*j],hb=HG[i+W1*(j+1)],hc=HG[i+1+W1*(j+1)],hd=HG[i+1+W1*j];return fx+fz<=1?ha+(hd-ha)*fx+(hb-ha)*fz:hc+(hb-hc)*(1-fx)+(hd-hc)*(1-fz)}
 const walkMeshes=[];const terrain=(()=>{const g=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);g.rotateX(-Math.PI/2);g.translate(VX,0,VZ);
   const p=g.attributes.position,col=new Float32Array(p.count*3),c=new THREE.Color();
   for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),h=H(x,z);p.setY(i,h);HG[i]=h;const n=fbm(x*.08,z*.08);
-    const dD=Math.hypot(x-235,z-45),dS=Math.hypot(x+205,z-205);if(dD<76)c.setHex(Math.hypot(x-222,z-72)<14?0x6a9a3a:n>.5?0xe8cc8a:0xd8b878);else if(dS<72)c.setHex(h<-1.1?0x4a4a2e:n>.5?0x5a6a34:0x4a5a2e);else if(h<WATER_Y+.9)c.setHex(0xc8b48a);else if(h>36)c.setHex(0xeef2f6);else if(h>20)c.setHex(n>.5?0x8a8a7e:0x7a7c70);
+    const dD=Math.hypot(x-235,z-45),dS=Math.hypot(x+205,z-205),rc=REGCOL(x,z,h);if(rc!=null)c.setHex(rc);else if(dD<76)c.setHex(Math.hypot(x-222,z-72)<14?0x6a9a3a:n>.5?0xe8cc8a:0xd8b878);else if(dS<72)c.setHex(h<-1.1?0x4a4a2e:n>.5?0x5a6a34:0x4a5a2e);else if(h<WATER_Y+.9)c.setHex(0xc8b48a);else if(h>36)c.setHex(0xeef2f6);else if(h>20)c.setHex(n>.5?0x8a8a7e:0x7a7c70);
     else c.setHex(n>.62?0x6a9a48:n>.42?0x5e8c3e:0x4e7a34);col.set([c.r,c.g,c.b],i*3)}
   {const ix=g.index.array,keep=[];for(let t=0;t<ix.length;t+=3){const a=ix[t],b=ix[t+1],c=ix[t+2],cx=(p.getX(a)+p.getX(b)+p.getX(c))/3,cz=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
-    if(cx>-7.6&&cx<2&&cz>-12.4&&cz<-2.8)continue;keep.push(a,b,c)}g.setIndex(keep)}
+    if(cx>-7.6&&cx<2&&cz>-12.4&&cz<-2.8)continue;if(Math.hypot(cx-AB[0],cz-AB[1])<ABR+1.5)continue;keep.push(a,b,c)}g.setIndex(keep)}
   g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();
   const m=new THREE.Mesh(g,new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:0,specular:0}));m.receiveShadow=true;S.add(m);walkMeshes.push(m);return m})();
 const waterT=tex(32,32,(g,w,h)=>{g.fillStyle='#3f7fb0';g.fillRect(0,0,w,h);for(let i=0;i<26;i++){g.fillStyle=rnd()<.5?'#6aa6d4':'#5592c4';g.fillRect(rnd()*w|0,rnd()*h|0,3+(rnd()*4|0),1)}g.fillStyle='#bfe0f4';for(let i=0;i<5;i++)g.fillRect(rnd()*w|0,rnd()*h|0,2,1)},[1,1]);
@@ -2042,7 +2053,7 @@ function Batch(){const bk=new Map(),tmp=new THREE.Object3D();
   return{add,box:(w,h,d,mat,x,y,z,ry=0,col=true)=>{add(new THREE.BoxGeometry(w,h,d),mat,x,y,z,0,ry);if(col)addCol(x,z,w/2,d/2,ry,y-h/2,y+h/2)},
     cyl:(rt,rb,h,mat,x,y,z,seg=10,col=true)=>{add(new THREE.CylinderGeometry(rt,rb,h,seg),mat,x,y,z);if(col){const r=Math.max(rt,rb)*.92;addCol(x,z,r,r,0,y-h/2,y+h/2)}},
     cone:(r,h,mat,x,y,z,seg=10,ry=0)=>add(new THREE.ConeGeometry(r,h,seg),mat,x,y,z,0,ry),
-    done(){bk.forEach((gs,mat)=>{const geo=THREE.BufferGeometryUtils.mergeBufferGeometries(gs);gs.forEach(g=>g.dispose());const m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;m.userData.noCol=1;S.add(m)});bk.clear()}}}
+    done(par){const out=[];bk.forEach((gs,mat)=>{const geo=THREE.BufferGeometryUtils.mergeBufferGeometries(gs);gs.forEach(g=>g.dispose());const m=new THREE.Mesh(geo,mat);m.castShadow=m.receiveShadow=true;m.userData.noCol=1;(par||S).add(m);out.push(m)});bk.clear();return out}}}
 // what already stands, so new things go into the gaps
 const OCC=(()=>{const L=[],bb=new THREE.Box3();S.updateMatrixWorld(true);S.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||walkMeshes.includes(o))return;for(let p=o;p;p=p.parent)if(p.userData.dyn)return;
   if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);const dx=bb.max.x-bb.min.x,dz=bb.max.z-bb.min.z;
@@ -2141,6 +2152,340 @@ const LANT_M=glowM(0xffb860);
     {c:{skin:0x8a6a5a,legs:0x3a3a42,top:0x5a3a2a,hair:0x1a1a1a},scale:1.7,w:1.25,wpn:'great',tag:{name:'Torva (ハーフジャイアント)',npc:true}}];
   P.forEach(o=>{const s=at();if(!s)return;o.at=s;o.idle=true;o.kind=o.tag?'adv':'folk';npc(o)})}
 
+/* ---------- five far lands: the abyss, the archipelago, the hidden valley, the old city, the floating castle ---------- */
+const FAR=[];function land(x,z,r){const g=new THREE.Group();S.add(g);FAR.push({g,x,z,r});return g}
+const LEAF1=M(0x4e8a3a),LEAF2=M(0x6aa848),LEAF3=M(0x3a7a3a),BARK=M(0x6a4a30,woodT),PLANK=M(0xb08850,woodT),ROPE=M(0x8a7050),REDW=M(0xc8402c),
+  PLAST=M(0xe8dcc0),TILE_B=M(0x3a5a8a),TILE_R=M(0xa84a32),TILE_G=M(0x4a6a4a),ROCKM=M(0x8c8e78,rockT),DROCK=M(0x5a5c50,rockT),SNOW=M(0xeef2f6),
+  IRON=M(0x4a4a52),RUST=M(0x8a5a3a),BRONZE=M(0xb08040);
+function sign3(txt,x,y,z,ry,parent,w=4){const s=new THREE.Group();s.position.set(x,y,z);s.rotation.y=ry;(parent||S).add(s);signBoard(txt,Math.max(110,txt.length*44),w,0,0,0,s);return s}
+function bigTree(B,x,y,z,tr,th,cr,leaf){B.cyl(tr*.7,tr,th,BARK,x,y+th/2,z,9,false);for(let i=0;i<5;i++){const a=i/5*6.28+R(0,.5);B.add(new THREE.BoxGeometry(tr*.7,tr*.9,tr*2.6),BARK,x+Math.sin(a)*tr*1.1,y+tr*.3,z+Math.cos(a)*tr*1.1,.5,a)}
+  for(let i=0;i<7;i++){const a=i/7*6.28,rr=i?cr*R(.5,.8):0;B.add(new THREE.IcosahedronGeometry(cr*R(.55,.8),0),leaf||pick([LEAF1,LEAF2,LEAF3]),x+Math.sin(a)*rr,y+th+R(-cr*.3,cr*.3),z+Math.cos(a)*rr)}
+  [[0,1],[1.2,.5],[2.4,.3],[3.6,.7],[4.8,.4]].forEach(([a,k])=>B.add(new THREE.BoxGeometry(tr*.4,tr*.4,cr*1.1),BARK,x+Math.sin(a)*cr*.5,y+th*(.75+k*.15),z+Math.cos(a)*cr*.5,.9,a));
+  const r=tr*.97;for(let k=0;k<3;k++)addCol(x,z,r*.92,r*.38,k*1.047,y-1,y+th)}
+function hut(B,x,y,z,ry,w,d,h,wall,roof,col=true){B.box(w,h,d,wall,x,y+h/2,z,ry,col);B.add(new THREE.ConeGeometry(Math.hypot(w,d)*.62,h*.75,4),roof,x,y+h+h*.37,z,0,ry+Math.PI/4);
+  B.add(new THREE.BoxGeometry(.9,1.5,.1),M(0x3a2a1a),x+Math.sin(ry)*(d/2+.02),y+.75,z+Math.cos(ry)*(d/2+.02),0,ry);B.add(new THREE.BoxGeometry(.7,.6,.1),TWIN,x+Math.sin(ry)*(d/2+.02)+Math.cos(ry)*w*.28,y+h*.6,z+Math.cos(ry)*(d/2+.02)-Math.sin(ry)*w*.28,0,ry)}
+// a spiral stair of planks round a post: walkable
+function spiral(B,x,z,r,y0,y1,turns,a0,w=2.2){const N=Math.ceil(turns*22),P=[];for(let i=0;i<=N;i++){const a=a0+i/N*turns*6.283;P.push([x+Math.sin(a)*r,y0+(y1-y0)*i/N,z+Math.cos(a)*r])}
+  for(let i=0;i<N;i++){const a=P[i],b=P[i+1],l=Math.hypot(b[0]-a[0],b[2]-a[2]);surfSeg(a,b,w);B.add(new THREE.BoxGeometry(w,.3,l+.25),PLANK,(a[0]+b[0])/2,(a[1]+b[1])/2-.15,(a[2]+b[2])/2,-Math.atan2(b[1]-a[1],l),Math.atan2(b[0]-a[0],b[2]-a[2]))}return P}
+function walkway(B,a,b,w,mat,rail){const l=Math.hypot(b[0]-a[0],b[2]-a[2]),ry=Math.atan2(b[0]-a[0],b[2]-a[2]);surfSeg(a,b,w);
+  B.add(new THREE.BoxGeometry(w,.3,l+.2),mat||PLANK,(a[0]+b[0])/2,(a[1]+b[1])/2-.15,(a[2]+b[2])/2,-Math.atan2(b[1]-a[1],l),ry);
+  if(rail)[-1,1].forEach(s=>{const ox=Math.cos(ry)*w/2*s,oz=-Math.sin(ry)*w/2*s;B.add(new THREE.BoxGeometry(.08,.08,l),ROPE,(a[0]+b[0])/2+ox,(a[1]+b[1])/2+1,(a[2]+b[2])/2+oz,-Math.atan2(b[1]-a[1],l),ry);
+    for(let k=0;k<=Math.floor(l/2.5);k++){const t=k/Math.max(1,Math.floor(l/2.5));B.add(new THREE.BoxGeometry(.1,1.1,.1),ROPE,a[0]+(b[0]-a[0])*t+ox,a[1]+(b[1]-a[1])*t+.5,a[2]+(b[2]-a[2])*t+oz)}})}
+const person=(x,z,o)=>{o.at=[x,z];o.idle=true;o.kind=o.kind||'folk';o.c=Object.assign({skin:pick(SKINS),hair:pick(HAIRS),legs:pick(LEATH),belt:0x4a2c18,top:0x7a6a5a},o.c||{});npc(o)};
+const FOG_DEEP=new THREE.Color(0x1a2a5a);let AB_TOP=8;
+function FOGHOOK(){const d=Math.hypot(Pl.x-AB[0],Pl.z-AB[1]);if(d<ABR+4&&Pl.y<AB_TOP){const k=clamp((AB_TOP-Pl.y)/110,0,1);S.fog.color.lerp(FOG_DEEP,k*.85);S.fog.near=mix(S.fog.near,12,k);S.fog.far=mix(S.fog.far,170,k*.7);sun.intensity*=1-.75*k;hemi.intensity*=1-.45*k}
+  if(Pl.y>SCY-10){S.fog.near*=3;S.fog.far*=2.5}}
+anims.push(()=>{const p=cam.position;FAR.forEach(f=>f.g.visible=Math.hypot(p.x-f.x,p.z-f.z)<f.r+FOGF+60);
+  const d=Math.hypot(Pl.x-AB[0],Pl.z-AB[1]);if(d>ABR-.4&&d<ABR+7&&Pl.y-1.8<AB_TOP-1.5){const k=(ABR-.4)/d;Pl.x=AB[0]+(Pl.x-AB[0])*k;Pl.z=AB[1]+(Pl.z-AB[1])*k}});
+{// 奈落: a round pit that has no bottom you can see, a town on its rim, a path spiralling down its wall through four layers
+  const g=land(AB[0],AB[1],170),B=Batch(),cx=AB[0],cz=AB[1],top=AB_TOP=Hg(cx+ABR+8,cz),RP=ABR-2.6,PW=4.2;
+  {const WN=64,WH=48,wall=new THREE.CylinderGeometry(1,1,top-ABY+2,WN,WH,true);wall.translate(cx,(top+ABY)/2-1,cz);const p=wall.attributes.position,col=new Float32Array(p.count*3),c=new THREE.Color();
+    for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z-cz,x-cx),n=fbm(a*4+5,y*.09),r=y>top-1?ABR+5:ABR+1.2+n*5+Math.max(0,Math.sin(y*.21+a*5))*1.2;
+      p.setXYZ(i,cx+Math.cos(a)*r,y,cz+Math.sin(a)*r);const k=(top-y)/(top-ABY);
+      c.setHex(k<.03?0x8a8470:k<.25?(n>.5?0x9a9078:0x7e7c66):k<.5?(n>.5?0x7a5a3a:0x684a36):k<.75?(n>.5?0x3e4e82:0x303c66):(n>.5?0x2c2c62:0x20224e));col.set([c.r,c.g,c.b],i*3)}
+    wall.setAttribute('color',new THREE.BufferAttribute(col,3));wall.computeVertexNormals();const wm=new THREE.Mesh(wall,new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide,shininess:0,specular:0}));wm.receiveShadow=true;wm.userData.noCol=1;g.add(wm)}
+  {const fl=new THREE.CircleGeometry(ABR+6,40);fl.rotateX(-Math.PI/2);const m=new THREE.Mesh(fl,M(0x3a4a6a));m.position.set(cx,ABY,cz);m.receiveShadow=true;m.userData.noCol=1;g.add(m);walkMeshes.push(m)}
+  // the path down
+  const a0=Math.atan2(VX-cx,VZ-cz),TURNS=3.3,N=170,P=[];for(let i=0;i<=N;i++){const a=a0-i/N*TURNS*6.283;P.push([cx+Math.sin(a)*RP,top-.2-(top-.2-ABY-.4)*i/N,cz+Math.cos(a)*RP])}
+  for(let i=0;i<N;i++){const a=P[i],b=P[i+1],l=Math.hypot(b[0]-a[0],b[2]-a[2]),ry=Math.atan2(b[0]-a[0],b[2]-a[2]),mx=(a[0]+b[0])/2,mz=(a[2]+b[2])/2,my=(a[1]+b[1])/2;surfSeg(a,b,PW);
+    B.add(new THREE.BoxGeometry(PW,.6,l+.3),i%9<5?PLANK:ROCKM,mx,my-.3,mz,-Math.atan2(b[1]-a[1],l),ry);
+    const ix=cx+(mx-cx)/RP*(RP-PW/2),iz=cz+(mz-cz)/RP*(RP-PW/2);addCol(ix,iz,.15,l/2+.15,ry,my-.4,my+1.2);
+    if(i%3===0){B.add(new THREE.BoxGeometry(.14,1.2,.14),M(0x4a3a2a),ix,my+.5,iz);if(i%6===0){B.add(new THREE.BoxGeometry(.3,.36,.3),LANT_M,ix,my+1.25,iz)}}
+    B.add(new THREE.BoxGeometry(.07,.07,l+.1),ROPE,ix,my+1.05,iz,-Math.atan2(b[1]-a[1],l),ry);
+    if(i%7===0){const ox=cx+(mx-cx)/RP*(RP+1.6),oz=cz+(mz-cz)/RP*(RP+1.6);B.add(new THREE.BoxGeometry(.5,2.6,1.2),DROCK,ox,my-1.8,oz,.5,ry)}}
+  const pathNear=(x,y,z,d)=>P.some(p=>Math.hypot(p[0]-x,p[2]-z)<d&&Math.abs(p[1]-y)<d*1.4);
+  {const e=[cx+Math.sin(a0)*(ABR+5),top,cz+Math.cos(a0)*(ABR+5)];walkway(B,e,P[0],PW,PLANK,false)}
+  // the rim: fence, a gate, houses on stilts, a watch tower, cranes with baskets
+  const gap=a=>Math.abs(Math.atan2(Math.sin(a-a0),Math.cos(a-a0)))<.11;
+  for(let i=0;i<72;i++){const a=i/72*6.283,b=(i+1)/72*6.283;if(gap(a)||gap(b))continue;const x0=cx+Math.sin(a)*(ABR+3.4),z0=cz+Math.cos(a)*(ABR+3.4),x1=cx+Math.sin(b)*(ABR+3.4),z1=cz+Math.cos(b)*(ABR+3.4),y=Hg(x0,z0);
+    B.box(.22,1.3,.22,M(0x5a4030),x0,y+.65,z0,0,false);B.add(new THREE.BoxGeometry(.12,.12,Math.hypot(x1-x0,z1-z0)),M(0x6a5038),(x0+x1)/2,y+1.1,(z0+z1)/2,0,Math.atan2(x1-x0,z1-z0));
+    addCol((x0+x1)/2,(z0+z1)/2,.2,Math.hypot(x1-x0,z1-z0)/2,Math.atan2(x1-x0,z1-z0),y-1,y+1.3)}
+  {const gx=cx+Math.sin(a0)*(ABR+7),gz=cz+Math.cos(a0)*(ABR+7),gy=Hg(gx,gz);[-1,1].forEach(s=>B.box(.8,7,.8,REDW,gx+Math.cos(a0)*3.2*s,gy+3.5,gz-Math.sin(a0)*3.2*s,a0));
+    B.box(8.6,.6,1,REDW,gx,gy+7,gz,a0,false);B.box(9.6,.4,1.3,M(0x2a2a2a),gx,gy+7.5,gz,a0,false);sign3('奈落の淵',gx+Math.sin(a0)*.6,gy+5.9,gz+Math.cos(a0)*.6,a0,g,3.6)}
+  const ROOFS=[TILE_R,TILE_B,TILE_G,M(0x8a4a8a),M(0xc8902c)];
+  for(let i=0;i<22;i++){const a=a0+.35+i/22*(6.283-.7)+R(-.05,.05),r=ABR+R(12,30),x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r,y=Hg(x,z),w=R(4,6.5),d=R(4,6),h=R(3.2,5.5),ry=a+Math.PI;
+    for(const[sx,sz]of[[-1,-1],[1,-1],[-1,1],[1,1]])B.box(.3,1.2,.3,BARK,x+Math.cos(ry)*sx*w*.42+Math.sin(ry)*sz*d*.42,y+.6,z-Math.sin(ry)*sx*w*.42+Math.cos(ry)*sz*d*.42,0,false);
+    hut(B,x,y+1.2,z,ry,w,d,h,pick([PLAST,M(0xd8c8a0),M(0xc8b088),PLANK]),pick(ROOFS));if(rnd()<.5)B.box(w*.35,h*.8,d*.35,PLAST,x+Math.sin(ry)*d*.1,y+1.2+h+h*.4,z+Math.cos(ry)*d*.1,ry,false)}
+  {const a=a0+Math.PI*.55,x=cx+Math.sin(a)*(ABR+7),z=cz+Math.cos(a)*(ABR+7),y=Hg(x,z);B.box(5,26,5,STONE_L,x,y+13,z);B.box(8,.6,8,PLANK,x,y+26.3,z,0,false);
+    for(let k=0;k<4;k++){const q=k*1.5708;B.box(.3,3,.3,BARK,x+Math.sin(q+.785)*3.7,y+28,z+Math.cos(q+.785)*3.7,0,false)}B.add(new THREE.ConeGeometry(6.2,4,4),TILE_B,x,y+31.5,z,0,.785);
+    const L=new THREE.PointLight(0xffc070,1.2,18,2);L.position.set(x,y+27.5,z);g.add(L)}
+  const LIFTS=[];[[a0+Math.PI*.9,-58],[a0+Math.PI*1.45,-112]].forEach(([a,tgt])=>{let best=null;P.forEach((p,i)=>{const pa=Math.atan2(p[0]-cx,p[2]-cz);if(Math.abs(Math.atan2(Math.sin(pa-a),Math.cos(pa-a)))<.05&&(!best||Math.abs(p[1]-tgt)<Math.abs(best[1]-tgt)))best=p});
+    if(!best)return;const ba=Math.atan2(best[0]-cx,best[2]-cz),lr=ABR-8.4,lx=cx+Math.sin(ba)*lr,lz=cz+Math.cos(ba)*lr,ty=top+.6,by=best[1]+.1;
+    const rx=cx+Math.sin(ba)*(ABR+6),rz=cz+Math.cos(ba)*(ABR+6);walkway(B,[rx,top,rz],[cx+Math.sin(ba)*(lr+1.6),top+.5,cz+Math.cos(ba)*(lr+1.6)],2.4,PLANK,true);
+    walkway(B,[cx+Math.sin(ba)*(RP-1.8),best[1],cz+Math.cos(ba)*(RP-1.8)],[cx+Math.sin(ba)*(lr+1.6),by,cz+Math.cos(ba)*(lr+1.6)],2.4,PLANK,false);
+    B.box(.6,9,.6,BARK,cx+Math.sin(ba)*(ABR+2),top+4.5,cz+Math.cos(ba)*(ABR+2),0,false);B.add(new THREE.BoxGeometry(.5,.5,ABR+2-lr+2),BARK,cx+Math.sin(ba)*(lr+(ABR+2-lr)/2),top+9,cz+Math.cos(ba)*(lr+(ABR+2-lr)/2),0,ba);
+    B.cyl(.7,.7,.9,IRON,lx,top+8.4,lz,8,false);
+    const bk=new THREE.Group();g.add(bk);bk.userData.dyn=1;box(3,.3,3,PLANK,0,0,0,bk);[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([s,t])=>box(.12,1.1,.12,BARK,s*1.4,.55,t*1.4,bk));
+    [[0,1.4,3,.1],[0,-1.4,3,.1],[1.4,0,.1,3],[-1.4,0,.1,3]].forEach(([a,b,w,d])=>box(w,.1,d,BARK,a,1.1,b,bk));const rope=box(.06,1,.06,ROPE,0,0,0,bk);
+    const L={bk,rope,x:lx,z:lz,ty,by,y:ty,ph:LIFTS.length*17};LIFTS.push(L);SURF.push((px,pz)=>Math.abs(px-lx)<1.55&&Math.abs(pz-lz)<1.55?L.y+.15:null)});
+  anims.push(t=>{LIFTS.forEach(L=>{const T=70,u=((t+L.ph)%T)/T,k=u<.12?0:u<.5?sm(.12,.5,u):u<.62?1:1-sm(.62,1,u);L.y=mix(L.ty,L.by,k);L.bk.position.set(L.x,L.y,L.z);
+    const rl=L.ty+8-L.y;L.rope.scale.y=rl;L.rope.position.y=rl/2+.2})});
+  // layer one: giant mushrooms and vines out of the wall
+  const MCAP=[M(0xe8604a),M(0xf0c8a0),M(0xd8a0d8),M(0xf4e8c8)];let mn=0;
+  for(let tries=0;tries<200&&mn<34;tries++){const y=top-R(4,44),a=R(0,6.283),r=ABR+.8,x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;if(pathNear(x,y,z,8))continue;mn++;
+    const L=R(4,11),s=R(.5,1.2),ux=-Math.sin(a),uz=-Math.cos(a),ex=x+ux*L*.8,ez=z+uz*L*.8,ey=y+L*.5;
+    B.add(new THREE.CylinderGeometry(s*.5,s*.7,L),PLAST,(x+ex)/2,(y+ey)/2,(z+ez)/2,0,0,0);
+    const st=B.add;st(new THREE.CylinderGeometry(s*3.2,s*.8,s*1.6,10),pick(MCAP),ex,ey+s*.6,ez);st(new THREE.CylinderGeometry(s*.8,s*3.2,s*.4,10),M(0xf4ead8),ex,ey-.3,ez)}
+  for(let i=0;i<60;i++){const a=R(0,6.283),y=top-R(1,60),x=cx+Math.sin(a)*(ABR+.6),z=cz+Math.cos(a)*(ABR+.6),l=R(4,16);B.box(.25,l,.25,pick([LEAF1,LEAF3]),x,y-l/2,z,a,false)}
+  // layer two: shelves of rock with upside-down forests, rock islets with falls
+  for(let i=0;i<9;i++){const y=top-R(52,80),a=i/9*6.283+R(-.2,.2),x=cx+Math.sin(a)*(ABR-3),z=cz+Math.cos(a)*(ABR-3);if(pathNear(x,y,z,9))continue;
+    B.add(new THREE.CylinderGeometry(6,2,3,7),DROCK,x,y,z);for(let k=0;k<5;k++){const ox=R(-3.5,3.5),oz=R(-3.5,3.5),h=R(3,6);B.cyl(.25,.35,h,BARK,x+ox,y-1.5-h/2,z+oz,5,false);
+      B.add(new THREE.ConeGeometry(R(1.2,2),R(3,5),6),pick([M(0x3a8a7a),M(0x5aa88a),LEAF3]),x+ox,y-1.5-h-1.6,z+oz,Math.PI)}}
+  const FALLW=new THREE.MeshBasicMaterial({color:0xcfeaff,transparent:true,opacity:.55,depthWrite:false});const falls=[];
+  [[.4,-28,6,9],[2.3,-62,5,7],[4.1,-96,4.5,6],[5.4,-46,3.5,5]].forEach(([a,dy,r,h])=>{const d=R(10,ABR-16),x=cx+Math.sin(a)*d,z=cz+Math.cos(a)*d,y=top+dy;
+    B.add(new THREE.ConeGeometry(r,h*2.2,7),DROCK,x,y-h*1.1,z,Math.PI);B.cyl(r,r*.95,1.2,M(0x5a8a3a),x,y+.6,z,9,false);for(let k=0;k<3;k++)B.add(new THREE.IcosahedronGeometry(R(1,1.8),0),LEAF2,x+R(-r/2,r/2),y+2.2,z+R(-r/2,r/2));
+    const f=put(new THREE.PlaneGeometry(1.6,36),FALLW,x+r*.8,y-17,z);f.castShadow=false;f.lookAt(cx,y-17,cz);g.add(f);falls.push(f)});
+  // layer three: glowing crystals
+  const CRY=[glowM(0x7ff4ff),glowM(0xb07aff),glowM(0x6ab8ff)];for(let i=0;i<70;i++){const y=top-R(86,140),a=R(0,6.283),x=cx+Math.sin(a)*(ABR+.4),z=cz+Math.cos(a)*(ABR+.4);if(pathNear(x,y,z,4))continue;
+    const n=2+(rnd()*3|0),c=pick(CRY);for(let k=0;k<n;k++){const l=R(1.5,5);B.add(new THREE.OctahedronGeometry(1,0).scale(R(.3,.6),l,R(.3,.6)),c,x-Math.sin(a)*l*.3+R(-.6,.6),y+R(-.8,.8),z-Math.cos(a)*l*.3+R(-.6,.6),R(-.7,.7),a,R(-.7,.7))}}
+  [[0,-100,0x7ff4ff],[3.1,-120,0xb07aff],[1.6,-140,0x6ab8ff]].forEach(([a,dy,c])=>{const L=new THREE.PointLight(c,1.6,40,1.6);L.position.set(cx+Math.sin(a)*(ABR-6),top+dy,cz+Math.cos(a)*(ABR-6));g.add(L)});
+  // the bottom: pale glowing flowers, a ruin with a floating relic, the ribs of something huge
+  {const FL=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.22,0),glowM(0xe8f4ff),900),mx=new THREE.Matrix4();for(let i=0;i<900;i++){const a=R(0,6.283),r=Math.sqrt(rnd())*(ABR-1);mx.makeTranslation(cx+Math.sin(a)*r,ABY+R(.15,.5),cz+Math.cos(a)*r);FL.setMatrixAt(i,mx)}FL.userData.noCol=1;g.add(FL)}
+  const RX=cx+8,RZ=cz-6;for(let i=0;i<10;i++){const a=i/10*6.283,h=i%3?R(3,9):R(10,13);B.cyl(.9,1.05,h,M(0xb8bcc8,rockT),RX+Math.sin(a)*11,ABY+h/2,RZ+Math.cos(a)*11,8)}
+  B.cyl(3.6,4.2,1.4,M(0xb8bcc8,rockT),RX,ABY+.7,RZ,10);surfDisc(RX,ABY+1.4,RZ,3.8);const relic=put(new THREE.OctahedronGeometry(1.1,0),glowM(0xfff0b0),RX,ABY+4.4,RZ);relic.castShadow=false;g.add(relic);
+  {const L=new THREE.PointLight(0xfff0b0,2,30,1.4);L.position.set(RX,ABY+5,RZ);g.add(L)}
+  for(let k=0;k<9;k++){const t=new THREE.TorusGeometry(R(7,9),.6,5,12,Math.PI);B.add(t,M(0xe8e0cc),cx-14+k*2.6,ABY,cz+12,0,Math.PI/2,0)}B.add(new THREE.CylinderGeometry(.9,.9,26,6),M(0xe8e0cc),cx-3.6,ABY+.6,cz+12,0,0,Math.PI/2);
+  B.add(new THREE.BoxGeometry(5,4,7),M(0xe8e0cc),cx+11,ABY+2,cz+12,0,.4,.2);
+  // spores drifting up out of the dark
+  {const NP=700,pos=new Float32Array(NP*3),sp=[];for(let i=0;i<NP;i++){const a=R(0,6.283),r=Math.sqrt(rnd())*(ABR-1);pos.set([cx+Math.sin(a)*r,R(ABY,top),cz+Math.cos(a)*r],i*3);sp.push(R(.6,1.6))}
+    const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.Points(pg,new THREE.PointsMaterial({color:0xbff4ff,size:.35,transparent:true,opacity:.8,depthWrite:false}));pm.userData.noCol=1;g.add(pm);
+    anims.push((t,dt)=>{if(!g.visible)return;for(let i=0;i<NP;i++){let y=pos[i*3+1]+sp[i]*dt;if(y>top)y=ABY;pos[i*3+1]=y}pg.attributes.position.needsUpdate=true;relic.rotation.y=t*.6;relic.position.y=ABY+4.4+Math.sin(t*1.3)*.4;
+      falls.forEach((f,i)=>f.material.opacity=.45+.1*Math.sin(t*3+i))})}
+  // people on the rim: diggers going down with packs, watchers
+  for(let i=0;i<9;i++){const a=a0+R(.3,6),r=ABR+R(7,11),x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;person(x,z,{c:{top:pick([0x3a5a7a,0x7a5a3a,0x5a3a5a,0x2a4a3a]),hat:0x6a4a2a},hat:pick(['hood','straw','band',null]),wpn:pick(['pick','staff',null]),basket:rnd()<.5,lantern:rnd()<.4,scale:R(.6,1.05),hs:rnd()<.4?1.3:null})}
+  B.done(g);REGIONS.unshift(['奈落 (Uçurum)',cx,cz,ABR+2],['Uçurum kenarı',cx,cz,ABR+40]);
+  const pl=(n,i,dy)=>{const p=P[i],q=P[Math.min(N,i+2)];PLACES.push([n,p[0],p[2],Math.atan2(-(q[0]-p[0]),-(q[2]-p[2])),dy,p[1]])};
+  {const ra=a0+.5,rx=cx+Math.sin(ra)*(ABR+5),rz=cz+Math.cos(ra)*(ABR+5);PLACES.push(['Uçurum kenarı',rx,rz,faceTo(rx,rz,cx,cz),-.12])}
+  pl('Uçurum: 1. katman (mantarlar)',20,-.15);pl('Uçurum: 2. katman (ters orman)',62,-.1);pl('Uçurum: 3. katman (kristaller)',110,-.05);PLACES.push(['Uçurumun dibi',RX-7,RZ+7,faceTo(RX-7,RZ+7,RX,RZ),.1,ABY]);
+  window.__abyss={P,top}}
+
+{// the archipelago: open sea east of the desert, five islands, a ferry ship that carries you, a market of boats, sea serpents
+  const g=land(440,60,330);
+  {const sg=new THREE.PlaneGeometry(760,1120,1,1),uv=sg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*80,uv.getY(i)*120);const sea=put(sg,waterMat,SEA_X+340,WATER_Y,10);sea.rotation.x=-Math.PI/2;sea.castShadow=false;sea.userData.noCol=1;g.add(sea)}
+  const shoreX=(z,x0=290)=>{for(let x=x0;x<520;x+=.5)if(H(x,z)<WATER_Y-.2)return x;return 520};
+  const dock=(B,x,z,dx,len)=>{const y=WATER_Y+1.25,a=[x,y,z],b=[x+dx*len,y,z];walkway(B,a,b,3,PLANK,true);for(let k=0;k<=len;k+=3)[-1,1].forEach(s=>B.cyl(.18,.18,3,M(0x4a3020),x+dx*k,y-1.4,z+s*1.4,6,false));return b};
+  // islands
+  const B=Batch();const I=Object.fromEntries(ISLES.map(i=>[i[4],i]));
+  {const[x,z]=I.tree,y=Hg(x,z);bigTree(B,x,y,z,7,62,20,LEAF2);for(let k=0;k<6;k++){const a=k/6*6.28;B.add(new THREE.IcosahedronGeometry(R(10,14),0),pick([LEAF1,LEAF2]),x+Math.sin(a)*18,y+R(48,66),z+Math.cos(a)*18)}
+    [[24,9],[42,7.5]].forEach(([py,pr])=>{B.cyl(pr+4,pr+4,.6,PLANK,x,y+py,z,16,false);surfDisc(x,y+py+.3,z,pr+4);for(let k=0;k<4;k++){const a=k*1.57+py;hut(B,x+Math.sin(a)*(pr+1.5),y+py+.3,z+Math.cos(a)*(pr+1.5),a,3.2,3,2.6,PLANK,TILE_G,false)}});
+    spiral(B,x,z,8.6,y+.2,y+24.3,1.6,0);spiral(B,x,z,8.6,y+24.3,y+42.3,1.3,1.6*6.283);sign3('大樹の島',x-12,y+3,z+14,0,g,4);
+    const L=new THREE.PointLight(0xffd080,1.2,22,2);L.position.set(x,y+26,z+10);g.add(L)}
+  {const[x,z,r]=I.winter;for(let k=0;k<40;k++){const a=R(0,6.283),d=R(4,r-4),px=x+Math.sin(a)*d,pz=z+Math.cos(a)*d,py=Hg(px,pz),s=R(.8,1.6);B.cyl(.25*s,.35*s,2*s,BARK,px,py+s,pz,5,false);
+      B.add(new THREE.ConeGeometry(1.8*s,4.5*s,6),M(0x3a6a5a),px,py+4*s,pz);B.add(new THREE.ConeGeometry(1.1*s,1.6*s,6),SNOW,px,py+6*s,pz);addCol(px,pz,.3*s,.3*s,0,py,py+6)}
+    for(let k=0;k<5;k++){const a=k*1.25+.4,px=x+Math.sin(a)*9,pz=z+Math.cos(a)*9,py=Hg(px,pz);B.add(new THREE.SphereGeometry(2.6,8,5,0,6.283,0,1.6),SNOW,px,py,pz);addCol(px,pz,2.2,2.2,0,py,py+2.6)}
+    const py=Hg(x,z);B.cyl(3,3.4,1,M(0xd8e8f4),x,py+.5,z,8);for(let k=0;k<7;k++)B.add(new THREE.OctahedronGeometry(1,0).scale(.6,R(2,4),.6),glowM(0x9ad8ff),x+R(-1.5,1.5),py+2.4,z+R(-1.5,1.5),R(-.3,.3),0,R(-.3,.3));sign3('氷の島',x-r+6,Hg(x-r+6,z)+2.4,z,-Math.PI/2,g,3)}
+  {const[x,z,r]=I.port;const cols=[PLAST,M(0xe8b8a0),M(0xa8c8e0),M(0xe8d890),M(0xc8e0b0)];for(let k=0;k<16;k++){const a=k/16*6.283,d=R(9,r-9),px=x+Math.sin(a)*d,pz=z+Math.cos(a)*d,py=Hg(px,pz);
+      hut(B,px,py,pz,a,R(4,6),R(4,5.5),R(3.5,6),pick(cols),pick([TILE_R,TILE_B,TILE_R]))}
+    const py=Hg(x,z);B.box(9,5,7,PLANK,x,py+2.5,z);B.add(new THREE.ConeGeometry(7.4,3.5,4),TILE_R,x,py+6.7,z,0,.785);sign3('酒場 うみねこ',x,py+5.4,z+3.6,0,g,4);
+    for(let k=0;k<8;k++)B.cyl(.5,.5,1,M(0x7a5030,woodT),x+R(-5,5),py+.5,z+R(5,9),8,false);
+    const L=new THREE.PointLight(0xffb060,1.4,16,2);L.position.set(x,py+3,z+5);g.add(L);
+    for(let k=0;k<6;k++)person(x+R(-8,8),z+R(6,12),{c:{top:pick([0x3a5aa8,0xe8e0d0,0xa83a3a,0x2a3a5a])},hat:pick(['band','straw',null,'hood']),wpn:pick(['sword','dagger',null]),scale:R(.85,1.3),beard:rnd()<.3?0x3a2a1a:null})}
+  {const[x,z]=I.fair,py=Hg(x,z);const TC=[[0xe84a4a,0xf4ead0],[0x4a7ae8,0xf4ead0],[0xe8b030,0x8a3a8a]];
+    for(let k=0;k<6;k++){const a=k/6*6.283+.3,px=x+Math.sin(a)*12,pz=z+Math.cos(a)*12,c=TC[k%3];B.cyl(3,3,3,M(c[0]),px,py+1.5,pz,10);B.add(new THREE.ConeGeometry(3.6,3.4,10),M(c[1]),px,py+4.7,pz);B.add(new THREE.ConeGeometry(.2,1.2,4),M(c[0]),px,py+7,pz)}
+    const wh=new THREE.Group();wh.position.set(x,py+14,z);g.add(wh);wh.userData.dyn=1;put(new THREE.TorusGeometry(11,.35,5,32),M(0xd8d0e8),0,0,0,wh);put(new THREE.TorusGeometry(8,.2,5,32),M(0xd8d0e8),0,0,0,wh);
+    const cabs=[];for(let k=0;k<12;k++){const a=k/12*6.283;const sp=box(.25,11,.25,M(0xd8d0e8),Math.sin(a)*5.5,Math.cos(a)*5.5,0,wh);sp.rotation.z=-a;const c=box(1.6,1.6,1.6,M([0xe84a4a,0x4a7ae8,0xe8b030,0x4ab87a][k%4]),0,0,0,g);c.userData.dyn=1;cabs.push([c,a])}
+    [-1,1].forEach(s=>{const l=box(.6,16,.6,M(0xa8a0b8),x,py+7,z+s*1.2);l.rotation.x=s*.2});stringLine([x-14,py+5,z-6],[x+14,py+5,z-6],.8,'flags');stringLine([x-14,py+5,z+6],[x+14,py+5,z+6],.8,'lanterns');
+    anims.push(t=>{if(!g.visible)return;wh.rotation.z=t*.12;cabs.forEach(([c,a])=>{const q=a+t*.12;c.position.set(x-Math.sin(q)*11,py+14+Math.cos(q)*11-1,z)})});sign3('お祭り島',x-24,py+2.4,z,-Math.PI/2,g,3.6)}
+  {const[x,z,r]=I.arch,py=Hg(x,z);for(let k=0;k<11;k++){const a=k/10*Math.PI;B.add(new THREE.BoxGeometry(4,4,5),ROCKM,x+Math.cos(a)*9,py+Math.sin(a)*10,z,0,0,a)}
+    B.box(3,1.6,2,M(0x8a5a2a,woodT),x,py+.8,z,0,true);B.box(3.1,.4,2.1,GoldM,x,py+1.7,z,0,false);const L=new THREE.PointLight(0xffd060,1.4,12,2);L.position.set(x,py+2.4,z);g.add(L)}
+  // docks: the desert coast, then one per island
+  const stops=[];{const z0=40,x0=shoreX(z0)-6;const e=dock(B,x0,z0,1,22);stops.push([e[0]+8.6,z0,Math.PI/2]);sign3('港 → 島々',x0,WATER_Y+3.6,z0-2,Math.PI/2,g,3)}
+  ['port','tree','winter'].forEach(k=>{const[x,z]=I[k];let sx=x;while(sx>x-90&&H(sx,z)>WATER_Y-.2)sx-=.5;const e=dock(B,sx+4,z,-1,16);stops.push([e[0]-8.6,z,-Math.PI/2])});
+  // the boat market
+  {const z0=96,x0=shoreX(z0)+14,y=WATER_Y+1.1;B.box(12,.6,12,PLANK,x0,y-.3,z0,0,false);surfDisc(x0,y,z0,6.8);walkway(B,[shoreX(z0)-5,Hg(shoreX(z0)-5,z0),z0],[x0-6,y,z0],2.6,PLANK,true);
+    const KC=[0xe84a4a,0x4a7ae8,0xe8b030,0x3a9a5a,0xd86ab0];for(let k=0;k<10;k++){const a=k/10*6.283,px=x0+Math.sin(a)*12,pz=z0+Math.cos(a)*12,ry=a+Math.PI/2;
+      B.box(2.4,.8,6,M(0x8a5a32,woodT),px,WATER_Y+.2,pz,ry,false);B.box(2.6,.15,3,M(KC[k%5]),px,WATER_Y+2.6,pz,ry,false);[-1,1].forEach(s=>B.box(.1,2,.1,BARK,px+Math.sin(ry)*s*1.3,WATER_Y+1.6,pz+Math.cos(ry)*s*1.3,0,false));
+      for(let q=0;q<3;q++)B.box(.6,.5,.6,pick([M(0xc8a060),M(0x8ab0c8),M(0xe8e0d0)]),px+R(-.6,.6),WATER_Y+.85,pz+R(-1.5,1.5),0,false)}
+    for(let k=0;k<4;k++)stall(x0+[-3.5,3.5,0,0][k],z0+[0,0,-3.5,3.5][k],[Math.PI/2,-Math.PI/2,0,Math.PI][k],KC[k]);sign3('水上市場',x0,y+4,z0-6,0,g,3.4);
+    for(let k=0;k<4;k++)person(x0+R(-3,3),z0+R(-3,3),{c:{top:pick([0x5a7a9a,0xc8b890,0x9a5a3a])},apron:0xe8dcc0,basket:true,scale:R(.6,1.05),hs:rnd()<.3?1.3:null});
+    const L=new THREE.PointLight(0xffc070,1.4,18,2);L.position.set(x0,y+3,z0);g.add(L)}
+  B.done(g);
+  // the ferry: sails a loop, waits at each dock, carries whoever stands on its deck
+  function ship(sc,hull,sail,stripe){const s=new THREE.Group();s.userData.dyn=1;g.add(s);const hm=M(hull,woodT);
+    box(4.6,1.6,16,hm,0,.2,0,s);box(3.6,1,14,hm,0,-.8,0,s);box(5,.3,17,M(0x6a4428,woodT),0,1.05,0,s);box(4.4,1.4,3.6,hm,0,1.9,-6.2,s);box(4.6,.2,3.8,M(0x5a3a20),0,2.7,-6.2,s);
+    const bow=put(new THREE.ConeGeometry(2.3,4,4),hm,0,.6,9.8,s);bow.rotation.x=Math.PI/2;bow.rotation.y=Math.PI/4;put(new THREE.CylinderGeometry(.9,.9,.2,12),GoldM,0,1.4,11.4,s).rotation.x=Math.PI/2;
+    [[-2.5,9,.55],[3,8,.5]].forEach(([mz,h,w])=>{cyl(.22,.28,h+4,M(0x5a3a20),0,1.2+(h+4)/2,mz,s,6);const sl=box(w*10,h*.65,.12,M(sail),0,1.2+h*.62,mz+.35,s);sl.rotation.x=-.06;box(w*10,.5,.14,M(stripe),0,1.2+h*.62,mz+.43,s);box(.12,.6,1.2,M(stripe),0,1.2+h+3.6,mz,s)});
+    for(let k=-6;k<=6;k+=2)[-1,1].forEach(q=>box(.12,.9,.12,M(0x5a3a20),q*2.35,1.6,k,s));s.scale.setScalar(sc);return s}
+  const fer=ship(1,0x7a4a2a,0xf4ead8,0x3a6ac8),F={x:stops[0][0],z:stops[0][1],h:stops[0][2],leg:0,wait:6};fer.position.set(F.x,WATER_Y,F.z);
+  const deckY=()=>WATER_Y+1.2+Math.sin(performance.now()/700)*.05;
+  const onDeck=(px,pz)=>{const dx=px-F.x,dz=pz-F.z,lx=dx*Math.cos(F.h)-dz*Math.sin(F.h),lz=dx*Math.sin(F.h)+dz*Math.cos(F.h);return Math.abs(lx)<2.3&&Math.abs(lz)<8.4};
+  SURF.push((px,pz)=>onDeck(px,pz)?deckY():null);
+  anims.push((t,dt)=>{const ox=F.x,oz=F.z,oh=F.h,riding=onDeck(Pl.x,Pl.z)&&Math.abs(Pl.y-1.8-deckY())<.6;
+    if(F.wait>0){F.wait-=dt;const hh=stops[F.leg][2];F.h+=clamp(Math.atan2(Math.sin(hh-F.h),Math.cos(hh-F.h)),-.4*dt,.4*dt)}else{const tg=stops[(F.leg+1)%stops.length],dx=tg[0]-F.x,dz=tg[1]-F.z,d=Math.hypot(dx,dz),want=Math.atan2(dx,dz);let dh=Math.atan2(Math.sin(want-F.h),Math.cos(want-F.h));
+      F.h+=clamp(dh,-.5*dt,.5*dt);if(Math.abs(dh)<.6){const sp=Math.min(9,d*.6+.6)*dt;F.x+=dx/d*Math.min(sp,d);F.z+=dz/d*Math.min(sp,d)}if(d<.4){F.leg=(F.leg+1)%stops.length;F.wait=14}}
+    fer.position.set(F.x,WATER_Y+Math.sin(t*1.4)*.05,F.z);fer.rotation.set(Math.sin(t*1.1)*.012,F.h,Math.sin(t*.9)*.02);
+    if(riding){const c=Math.cos(F.h-oh),s=Math.sin(F.h-oh),rx=Pl.x-ox,rz=Pl.z-oz;Pl.x=F.x+rx*c+rz*s;Pl.z=F.z-rx*s+rz*c;yaw+=F.h-oh;yawT+=F.h-oh}});
+  // anchored ships, and ships far out on the water
+  [[stops[1][0]-14,stops[1][1]+16,.4,0x3a2a1a,0xe8e0d0,0xa83a3a,1.3],[470,90,2.1,0x5a3a2a,0xf4ead8,0x2a8a5a,1],[380,-60,-.8,0x2a2a3a,0x3a3a42,0xe8b030,1.15]].forEach(([x,z,ry,h,s1,s2,sc])=>{const s=ship(sc,h,s1,s2);s.position.set(x,WATER_Y,z);s.rotation.y=ry;anims.push(t=>{s.position.y=WATER_Y+Math.sin(t*1.2+x)*.08;s.rotation.z=Math.sin(t*.8+z)*.03})});
+  const far=[];for(let k=0;k<3;k++){const s=ship(1.3,0x5a3a2a,0xf4ead8,[0xa83a3a,0x3a6ac8,0x2a8a5a][k]);far.push([s,R(0,6.28),R(60,90)])}
+  anims.push(t=>far.forEach(([s,ph,r],k)=>{const a=ph+t*.012*(k%2?1:-1);s.position.set(470+Math.sin(a)*r,WATER_Y,80+Math.cos(a)*r*2.2);s.rotation.y=a+(k%2?Math.PI/2:-Math.PI/2)}));
+  // sea serpents
+  [[505,-120,.6],[515,200,2.4],[450,420,-1]].forEach(([sx,sz,dir],q)=>{const segs=[],SM=M(0x2a8a8a),BM=M(0xe8e0b0);for(let i=0;i<16;i++){const r=2.6-i*.12;const m=ball(r,i%2?SM:M(0x3aa0a0),0,-40,0,g,0);m.userData.dyn=1;if(i<14&&i%2===0){const f=box(.2,r*1.2,r*1.4,M(0xe85a4a),0,r*.9,0,m);f.rotation.x=.3}segs.push(m)}
+    const hd=segs[0];box(2.2,1.6,3.6,SM,0,.2,1.6,hd);box(1.8,.5,3,BM,0,-.7,1.8,hd);[-1,1].forEach(s=>{ball(.32,glowM(0xffe060),s*.9,.7,2.6,hd);const h=box(.3,.3,2.4,BM,s*.7,1.3,-.4,hd);h.rotation.x=-.7});
+    anims.push(t=>{if(!g.visible)return;const T=34,u=((t+q*11)%T)/T,on=u<.55;segs.forEach((m,i)=>{const p=u/.55*1.6-i*.045;if(!on||p<0||p>1){m.position.y=-40;return}
+      const X=(p-.5)*60,Y=Math.sin(p*Math.PI)*16-6;m.position.set(sx+Math.cos(dir)*X,WATER_Y+Y,sz+Math.sin(dir)*X);const p2=p+.02,X2=(p2-.5)*60,Y2=Math.sin(p2*Math.PI)*16-6;m.lookAt(sx+Math.cos(dir)*X2,WATER_Y+Y2,sz+Math.sin(dir)*X2)})})});
+  REGIONS.unshift(['Liman adası',I.port[0],I.port[1],I.port[2]+6],['Dev ağaç adası',I.tree[0],I.tree[1],I.tree[2]+6],['Kış adası',I.winter[0],I.winter[1],I.winter[2]+6],['Panayır adası',I.fair[0],I.fair[1],I.fair[2]+6],['Kemer kayası',I.arch[0],I.arch[1],I.arch[2]+6],['Takımada',440,80,170]);
+  PLACES.push(['Takımada iskelesi',stops[0][0]-26,40,-Math.PI/2,.08],['Liman adası',I.port[0]-6,I.port[1]+16,faceTo(I.port[0]-6,I.port[1]+16,I.port[0],I.port[1]),.1],['Dev ağaç adası',I.tree[0]-22,I.tree[1]+22,faceTo(I.tree[0]-22,I.tree[1]+22,I.tree[0],I.tree[1]),.45],
+    ['Kış adası',I.winter[0]-22,I.winter[1]+3,faceTo(I.winter[0]-22,I.winter[1]+3,I.winter[0],I.winter[1]),.06],['Panayır adası',I.fair[0]+12.4,I.fair[1]+11.6,faceTo(I.fair[0]+12.4,I.fair[1]+11.6,I.fair[0],I.fair[1]),.3])}
+
+{// 隠れ里: a hidden valley in the west. giant trees with houses and rope bridges, guardian masks carved in the cliff, two stone giants at the falls
+  const g=land(NV[0],NV[1],140),B=Batch(),NX=NV[0],NZ=NV[1];
+  const STR=x=>NZ+6*Math.sin(x*.03);
+  {const line=[];for(let x=-462;x<=-330;x+=3)line.push([x,STR(x)]);const r=ribbon(line,7,WATER_Y,waterMat);g.add(r)}
+  {const pl=put(new THREE.CircleGeometry(12,24),waterMat,-466,WATER_Y,NZ);pl.rotation.x=-Math.PI/2;pl.castShadow=false;g.add(pl);
+    const top=Hg(-492,NZ),fm=new THREE.MeshBasicMaterial({map:rep(waterT,1,6),color:0xdff2ff,transparent:true,opacity:.85});const f=put(new THREE.PlaneGeometry(9,top-WATER_Y+2),fm,-476.5,(top+WATER_Y)/2,NZ);f.rotation.y=Math.PI/2;f.castShadow=false;g.add(f);
+    const mist=[];for(let k=0;k<8;k++){const m=ball(R(2,3.5),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.35,depthWrite:false}),-472+R(-2,3),WATER_Y+R(0,2),NZ+R(-4,4),g,1);m.castShadow=false;mist.push(m)}
+    anims.push(t=>{if(!g.visible)return;fm.map.offset.y=-(t*.9)%1;mist.forEach((m,i)=>{const s=1+.15*Math.sin(t*2+i);m.scale.setScalar(s)})})}
+  // two stone giants facing each other across the pool, each with a long spear
+  [-1,1].forEach(s=>{const x=-462,z=NZ+s*21,y=Hg(x,z),ry=s>0?Math.PI:0,St=M(0x9a9c8c,rockT),Mo=M(0x6a7a4a,rockT);B.box(10,4,10,St,x,y+2,z,ry);
+    B.box(2.6,12,2.6,St,x-2,y+10,z,ry);B.box(2.6,12,2.6,St,x+2,y+10,z,ry);B.add(new THREE.CylinderGeometry(4,6.5,12,8),s<0?St:Mo,x,y+16,z,0,ry);B.box(8.4,9,4.6,St,x,y+26,z,ry);
+    B.box(11,2.2,5,St,x,y+30.5,z,ry);B.add(new THREE.BoxGeometry(3.6,4.2,3.6),St,x,y+34,z,0,ry);B.add(new THREE.BoxGeometry(4.4,1,4.4),s<0?Mo:St,x,y+36.6,z,0,ry);B.add(new THREE.ConeGeometry(.9,2,6),St,x,y+38,z);
+    B.box(1.8,1,.4,DARK_M,x,y+34.5,z-s*1.85,ry,false);
+    B.add(new THREE.BoxGeometry(2.2,9,2.2),St,x+4.8,y+24,z-s*1.8,.25*-s,ry);B.add(new THREE.BoxGeometry(2.2,9,2.2),St,x-4.8,y+24,z-s*1.2,-.6*-s,ry);
+    B.add(new THREE.CylinderGeometry(.5,.5,46,6),M(0x7a7c6c,rockT),x+5.4,y+26,z-s*2.6);B.add(new THREE.ConeGeometry(1.2,4,4),St,x+5.4,y+51,z-s*2.6);
+    for(let k=0;k<6;k++)B.box(R(.8,2),R(2,5),.3,Mo,x+R(-4,4),y+R(10,30),z-s*2.5,ry,false)});
+  // the cliff of masks on the north side
+  {const z=NZ-50,x0=-445,x1=-365;B.box(x1-x0+14,40,8,M(0x9a9282,rockT),(x0+x1)/2,Hg((x0+x1)/2,z)+14,z-2);const St=M(0xc8c0ac,rockT),D=DARK_M;
+    [[-438,'horns'],[-412,'hood'],[-388,'crown'],[-366,'hat']].forEach(([x,kind],i)=>{const y=Hg(x,z+4)+20,fz=z+2.6;B.box(13,15,2,St,x,y,fz);B.box(11,1.6,1.4,St,x,y+3.2,fz+1.4);
+      [-1,1].forEach(s=>B.box(2.6,1,.6,D,x+s*2.8,y+1.6,fz+1.3,0,false));B.add(new THREE.ConeGeometry(1.5,4.4,4),St,x,y-1.2,fz+1.6,Math.PI/2,0);B.box(5,.7,.6,D,x,y-4.4,fz+1.3,0,false);
+      if(kind==='horns')[-1,1].forEach(s=>B.add(new THREE.ConeGeometry(1.2,7,6),St,x+s*6.4,y+9,fz,0,0,-s*.5));
+      if(kind==='hood')B.add(new THREE.CylinderGeometry(4,7.6,7,8,1,false,0,Math.PI),St,x,y+8,fz-1,0,Math.PI);
+      if(kind==='crown')for(let k=-2;k<=2;k++)B.add(new THREE.ConeGeometry(1,3.4,4),GoldM,x+k*2.6,y+9.4,fz);
+      if(kind==='hat'){B.add(new THREE.ConeGeometry(10,4.4,10),St,x,y+9.6,fz-1);B.box(1.2,6,.4,D,x+3.4,y-6,fz+1,0,false)}});
+    addCol((x0+x1)/2,z-2,(x1-x0)/2+7,4,0,-10,60)}
+  // giant trees: spiral stairs up, platforms with houses, rope bridges between them
+  const TREES=[[-352,-32],[-372,30],[-398,-36],[-424,34],[-446,-30],[-385,-10]].map(([x,z])=>[x,z,Hg(x,z)]);const PY=15;
+  TREES.forEach(([x,z,y],i)=>{bigTree(B,x,y,z,3.4,54,12,pick([LEAF1,LEAF3]));B.cyl(8.5,8.5,.6,PLANK,x,y+PY,z,14,false);surfDisc(x,y+PY+.3,z,8.5);
+    for(let k=0;k<20;k++){const a=k/20*6.283;B.box(.15,1,.15,BARK,x+Math.sin(a)*8.3,y+PY+.8,z+Math.cos(a)*8.3,0,false)}
+    spiral(B,x,z,5.4,y+.15,y+PY+.3,1.25,i);[1.6,4.4].forEach((a,k)=>{const hx=x+Math.sin(a+i)*6,hz=z+Math.cos(a+i)*6;hut(B,hx,y+PY+.3,hz,a+i,3.2,3,2.8,M(0xd8c8a0),k?TILE_B:TILE_R,false)});
+    const L=new THREE.PointLight(0xffb060,1,14,2);L.position.set(x+5,y+PY+2.5,z);g.add(L);for(let k=0;k<4;k++){const a=k*1.57+.78;B.add(new THREE.SphereGeometry(.24,6,4),LANT_M,x+Math.sin(a)*8.3,y+PY+2.2,z+Math.cos(a)*8.3);B.box(.08,1,.08,BARK,x+Math.sin(a)*8.3,y+PY+2.8,z+Math.cos(a)*8.3,0,false)}});
+  [[0,2],[2,4],[1,3],[3,5],[4,5],[0,1]].forEach(([a,b])=>{const A=TREES[a],Bt=TREES[b],dx=Bt[0]-A[0],dz=Bt[1]-A[1],d=Math.hypot(dx,dz),ux=dx/d,uz=dz/d;
+    walkway(B,[A[0]+ux*8,A[2]+PY+.3,A[1]+uz*8],[Bt[0]-ux*8,Bt[2]+PY+.3,Bt[1]-uz*8],1.8,PLANK,true)});
+  // the village floor: houses with flared roofs, a tower in the middle, red bridges over the stream, a training ground
+  const ok=(x,z,r)=>Math.abs(z-STR(x))>r+5&&TREES.every(t=>Math.hypot(t[0]-x,t[1]-z)>r+10)&&x>-455&&x<-345&&Math.abs(z-NZ)<36;
+  const WALLC=[PLAST,M(0xe8d8b8),M(0xc8a878,woodT)],RF=[TILE_R,TILE_B,M(0x5a5a62)];let nh=0;
+  for(let tries=0;tries<300&&nh<30;tries++){const x=R(-452,-348),z=NZ+R(-34,34),w=R(5,8),d=R(5,7);if(!ok(x,z,Math.max(w,d)*.7))continue;const y=Hg(x,z),ry=Math.abs(z-STR(x))<20?(z>STR(x)?Math.PI:0):pick([0,Math.PI/2,Math.PI,-Math.PI/2]),h=R(3.2,4.6),rf=pick(RF);
+    B.box(w,h,d,pick(WALLC),x,y+h/2,z,ry);B.box(w+2.4,.3,d+2.4,rf,x,y+h+.1,z,ry,false);B.add(new THREE.ConeGeometry(Math.hypot(w,d)*.58,h*.6,4),rf,x,y+h+h*.3+.2,z,0,ry+Math.PI/4);
+    if(rnd()<.35){B.box(w*.62,h*.8,d*.62,pick(WALLC),x,y+h*1.4+.2,z,ry,false);B.box(w*.62+1.8,.25,d*.62+1.8,rf,x,y+h*1.8+.3,z,ry,false);B.add(new THREE.ConeGeometry(Math.hypot(w,d)*.4,h*.5,4),rf,x,y+h*2.05+.3,z,0,ry+Math.PI/4)}
+    B.add(new THREE.SphereGeometry(.45,6,4),glowM(0xe84a3a),x+Math.sin(ry)*(d/2+.4),y+2.4,z+Math.cos(ry)*(d/2+.4));nh++}
+  {const x=-400,z=NZ+14,y=Hg(x,z);let yy=y;for(let k=0;k<5;k++){const w=9-k*1.3;B.box(w,4,w,k%2?PLAST:REDW,x,yy+2,z);B.box(w+3,.4,w+3,TILE_B,x,yy+4.2,z,0,false);yy+=4.4}
+    B.add(new THREE.ConeGeometry(4,5,4),TILE_B,x,yy+2.4,z,0,.785);B.add(new THREE.CylinderGeometry(.2,.2,6,5),GoldM,x,yy+6,z);sign3('隠れ里',x,y+3,z+4.7,0,g,3.4)}
+  [-418,-384,-358].forEach(x=>{const z=STR(x),y=WATER_Y+.6,a=[x,Hg(x,z-6),z-6],m=[x,y+1.6,z],b=[x,Hg(x,z+6),z+6];walkway(B,a,m,2.6,REDW,false);walkway(B,m,b,2.6,REDW,false);
+    [-1,1].forEach(s=>{B.box(.2,1.2,6.2,REDW,x+s*1.3,(a[1]+m[1])/2+.8,(a[2]+m[2])/2,0,false);B.box(.2,1.2,6.2,REDW,x+s*1.3,(b[1]+m[1])/2+.8,(b[2]+m[2])/2,0,false)})});
+  {const x=-342,z=NZ-22;for(let k=0;k<6;k++){const px=x+(k%3)*4,pz=z+(k/3|0)*4,py=Hg(px,pz);B.cyl(.4,.45,2.2,M(0x8a6040,woodT),px,py+1.1,pz,8);put(new THREE.TorusGeometry(.5,.1,4,10),REDW,px,py+1.6,pz+.46,g)}
+    for(let k=0;k<3;k++)B.cyl(.5,.5,6,M(0x8a6040,woodT),x+k*3,Hg(x,z+12)+.5,z+12,8,false);sign3('修行場',x-4,Hg(x-4,z)+2,z,Math.PI/2,g,2.6)}
+  {const x=-333,y=Hg(x,NZ);[-1,1].forEach(s=>B.box(1.4,12,1.4,REDW,x,y+6,NZ+s*7,0));B.box(1.4,1,18,REDW,x,y+11,NZ,0,false);B.box(1.8,.8,20,M(0x2a2a2a),x,y+12.2,NZ,0,false);B.box(1,.8,14,REDW,x,y+9,NZ,0,false);
+    sign3('隠れ里',x+.8,y+10,NZ,Math.PI/2,g,3)}
+  // ninjas: on watch, and running the bridges and roofs
+  for(let i=0;i<10;i++){const x=R(-450,-345),z=NZ+R(-30,30);if(!ok(x,z,1))continue;person(x,z,{c:{top:pick([0x2a2a3a,0x3a3a4a,0x2a3a5a,0x5a2a2a]),legs:0x2a2a32,hat:0x2a2a3a},hat:'hood',wpn:pick(['dagger','sword']),scale:R(.6,1.15),hs:rnd()<.3?1.3:null,ears:rnd()<.15?'fox':null})}
+  const runners=[];for(let k=0;k<4;k++){const r=new THREE.Group();r.userData.dyn=1;g.add(r);box(.5,.7,.35,M(0x2a2a3a),0,1.1,0,r);box(.4,.4,.4,M(pick(SKINS)),0,1.65,0,r);box(.44,.14,.44,M(0x2a2a3a),0,1.82,0,r);
+    const sc=box(.1,.1,.8,M(0xc83a2a),0,1.6,-.5,r);[-1,1].forEach(s=>box(.18,.6,.2,M(0x2a2a32),s*.13,.45,0,r));runners.push({r,sc,a:k%TREES.length,b:(k*2+1)%TREES.length,u:R(0,1),sp:R(.25,.4)})}
+  anims.push((t,dt)=>{if(!g.visible)return;runners.forEach(o=>{o.u+=dt*o.sp;if(o.u>=1){o.u=0;o.a=o.b;o.b=(o.b+1+(rnd()*3|0))%TREES.length;if(o.b===o.a)o.b=(o.a+1)%TREES.length}
+    const A=TREES[o.a],Bt=TREES[o.b],x=A[0]+(Bt[0]-A[0])*o.u,z=A[1]+(Bt[1]-A[1])*o.u,y=A[2]+PY+.3+(Bt[2]-A[2])*o.u+Math.sin(o.u*Math.PI)*14;o.r.position.set(x,y,z);o.r.rotation.y=Math.atan2(Bt[0]-A[0],Bt[1]-A[1]);o.r.rotation.x=.5;o.sc.rotation.x=Math.sin(t*12)*.3})});
+  B.done(g);REGIONS.unshift(['Gizli ninja vadisi',NX,NZ,96]);
+  PLACES.push(['Ninja vadisi kapısı',-322,NZ+2,Math.PI/2,.12],(()=>{const A=TREES[1],C=TREES[3],d=Math.hypot(C[0]-A[0],C[1]-A[1]),x=A[0]+(C[0]-A[0])/d*6.8,z=A[1]+(C[1]-A[1])/d*6.8;return['Ninja vadisi: ağaç evler',x,z,faceTo(x,z,C[0],C[1]),-.05,A[2]+PY+.3]})(),['İki dev heykel',-428,NZ+16,faceTo(-428,NZ+16,-464,NZ),.36])}
+
+{// 旧市街: an old city of towers from a world before this one, taken back by trees. a broken overpass, a guild hall, a market under it
+  const g=land(RC[0],RC[1],150),B=Batch(),cx=RC[0],cz=RC[1];
+  const winT=tex(32,64,(gx,w,h)=>{gx.fillStyle='#8a8c86';gx.fillRect(0,0,w,h);for(let y=4;y<h;y+=8)for(let x=3;x<w;x+=8){const k=rnd();gx.fillStyle=k<.12?'#1a1c20':k<.2?'#4a6a3a':'#2e3a48';gx.fillRect(x,y,5,5);if(k>.85){gx.fillStyle='#9ab0c0';gx.fillRect(x,y,2,2)}}
+    for(let i=0;i<10;i++){gx.fillStyle=`rgba(70,110,50,${R(.3,.7)})`;const x=rnd()*w|0;gx.fillRect(x,0,2+(rnd()*3|0),R(6,40))}},[1,1]);winT.magFilter=THREE.NearestFilter;
+  const WIN=[M(0xffffff,winT),M(0xe8dcc8,winT),M(0xc8d0d8,winT)];
+  const tower=(x,y,z,w,d,h,mat,rx=0,rz=0,ry=0)=>{const geo=new THREE.BoxGeometry(w,h,d),uv=geo.attributes.uv,n=geo.attributes.normal;
+    for(let i=0;i<uv.count;i++){const ax=Math.abs(n.getX(i))>.5?d:w;uv.setXY(i,uv.getX(i)*Math.max(1,Math.round(ax/4)),uv.getY(i)*(Math.abs(n.getY(i))>.5?1:Math.max(1,Math.round(h/8))))}B.add(geo,mat,x,y,z,rx,ry,rz)};
+  const HW=[[cx-80,cz-70],[cx+75,cz+65]],hwD=(x,z)=>{const[a,b]=HW,dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz,k=clamp(((x-a[0])*dx+(z-a[1])*dz)/l2,0,1);return Math.hypot(a[0]+dx*k-x,a[1]+dz*k-z)};
+  const used=[];const free=(x,z,r)=>Math.hypot(x-cx,z-cz)>16&&hwD(x,z)>r+8&&used.every(u=>Math.hypot(u[0]-x,u[1]-z)>r+u[2]+4);
+  let nb=0;for(let tries=0;tries<400&&nb<30;tries++){const a=R(0,6.283),r=R(22,98),x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r,w=R(12,22),d=R(12,22),rad=Math.hypot(w,d)/2;if(!free(x,z,rad))continue;used.push([x,z,rad]);nb++;
+    const y=Hg(x,z)-1,h=R(26,92)*(r<60?1.15:.8),m=pick(WIN),broken=rnd()<.45,lean=rnd()<.15;
+    if(lean){const rz=R(.06,.14)*(rnd()<.5?-1:1);tower(x,y+h/2,z,w,d,h,m,0,rz);addCol(x,z,w/2,d/2,0,y,y+h)}
+    else{const hb=broken?h*R(.55,.8):h;tower(x,y+hb/2,z,w,d,hb,m);addCol(x,z,w/2,d/2,0,y,y+hb);B.box(w+.6,.8,d+.6,M(0x5a8a3a),x,y+hb+.4,z,0,false);
+      if(broken){tower(x+R(-2,2),y+hb+(h-hb)*.35,z+R(-2,2),w*.85,d*.85,(h-hb)*.7,m,R(-.25,.25),R(-.25,.25));for(let k=0;k<4;k++)B.box(R(1,3),R(1,2),R(1,3),M(0x8a8c86),x+R(-w,w)*.8,y+R(.5,1.5),z+R(-d,d)*.8,R(0,3),true)}
+      else{for(let k=0;k<3;k++)B.add(new THREE.IcosahedronGeometry(R(1.6,3),0),pick([LEAF1,LEAF2]),x+R(-w/3,w/3),y+hb+2,z+R(-d/3,d/3))}}
+    for(let k=0;k<4;k++){const s=k<2?1:-1,ax=k%2===0;B.box(ax?.2:R(2,5),R(h*.2,h*.6),ax?R(2,5):.2,pick([LEAF1,LEAF3]),x+(ax?s*(w/2+.12):R(-w/3,w/3)),y+R(4,h*.3),z+(ax?R(-d/3,d/3):s*(d/2+.12)),0,false)}}
+  // fallen towers lying in the streets, with trees growing out of them
+  for(let k=0;k<4;k++){const a=k*1.6+.5,r=R(40,80),x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;if(!free(x,z,14))continue;used.push([x,z,14]);const y=Hg(x,z),ry=R(0,3.14);
+    tower(x,y+4,z,10,10,40,pick(WIN),Math.PI/2-.06,0,ry);for(let q=-1;q<=1;q+=2)addCol(x+Math.sin(ry)*q*10,z+Math.cos(ry)*q*10,5,10,ry,y,y+9);
+    for(let q=0;q<2;q++){const t=R(-14,14);bigTree(B,x+Math.sin(ry)*t,y+9,z+Math.cos(ry)*t,.8,6,4)}}
+  // giant trees that grew up through the city
+  [[cx-30,cz+44],[cx+48,cz-22],[cx-58,cz-34],[cx+20,cz+80]].forEach(([x,z])=>{if(!free(x,z,8))return;used.push([x,z,8]);bigTree(B,x,Hg(x,z),z,4,58,16)});
+  // the overpass: a deck on pillars with a broken span; ramps down at both ends
+  {const[a,b]=HW,dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L,ry=Math.atan2(dx,dz),DY=12,N=14,seg=L/N;const pts=[];
+    for(let i=0;i<=N;i++){const x=a[0]+ux*seg*i,z=a[1]+uz*seg*i,gy=Hg(x,z),y=i===0||i===N?gy+.2:i===1||i===N-1?gy+DY*.55:gy+DY;pts.push([x,y,z])}
+    for(let i=0;i<N;i++){if(i===7)continue;const p=pts[i],q=pts[i+1];walkway(B,p,q,11,M(0x7a7c78,rockT),false);[-1,1].forEach(s=>B.box(.6,1.1,seg,M(0x9a9c96,rockT),(p[0]+q[0])/2+Math.cos(ry)*5.6*s,(p[1]+q[1])/2+.4,(p[2]+q[2])/2-Math.sin(ry)*5.6*s,ry,false));
+      [-1,1].forEach(s=>addCol((p[0]+q[0])/2+Math.cos(ry)*5.6*s,(p[2]+q[2])/2-Math.sin(ry)*5.6*s,.3,seg/2,ry,(p[1]+q[1])/2-1,(p[1]+q[1])/2+1.2));
+      if(i>0&&i<N-1){const gy=Hg(p[0],p[2]);B.box(2.4,p[1]-gy,2.4,M(0x8a8c86,rockT),p[0],(p[1]+gy)/2-.3,p[2],ry)}
+      if(rnd()<.6)B.box(1.9,1.3,4,pick([RUST,M(0x5a6a7a),M(0x7a3a3a),M(0x8a8a6a)]),(p[0]+q[0])/2+Math.cos(ry)*R(-3,3),(p[1]+q[1])/2+.6,(p[2]+q[2])/2-Math.sin(ry)*R(-3,3),ry+R(-.3,.3),true)}
+    const p=pts[7],q=pts[8];[[p,1],[q,-1]].forEach(([e,s])=>{const ex=e[0]+ux*s*3,ez=e[2]+uz*s*3;B.add(new THREE.BoxGeometry(11,.6,6),M(0x7a7c78,rockT),ex,e[1]-1.2,ez,.25*s,ry)});
+    // the market under the overpass
+    const mid=pts[4];const KC=[0xe84a4a,0x4a7ae8,0xe8b030,0x3a9a5a,0xd86ab0];for(let k=0;k<5;k++){const t=k*4-8,x=mid[0]+ux*t+Math.cos(ry)*4.6,z=mid[2]+uz*t-Math.sin(ry)*4.6;stall(x,z,ry+Math.PI/2,KC[k])}
+    for(let k=0;k<3;k++){const L=new THREE.PointLight(0xffc070,1.1,14,2);L.position.set(mid[0]+ux*(k*8-8),Hg(mid[0],mid[2])+3,mid[2]+uz*(k*8-8));g.add(L)}
+    sign3('高架下市場',mid[0]-Math.cos(ry)*2,Hg(mid[0],mid[2])+5,mid[2]+Math.sin(ry)*2,ry+Math.PI/2,g,3.4);window.__hw=pts}
+  // the guild hall: an old department store hung with banners
+  {const x=cx,z=cz,y=Hg(x,z);tower(x,y+12,z-10,24,14,24,WIN[1]);addCol(x,z-10,12,7,0,y,y+24);B.box(25,1,15,M(0x5a8a3a),x,y+24.5,z-10,0,false);
+    const BC=[0xc83a2a,0x3a6ac8,0xe8b030,0x3a9a5a,0x8a4ac0];for(let k=0;k<5;k++)B.box(2.4,14,.2,M(BC[k]),x-9.6+k*4.8,y+15,z-2.85,0,false);
+    B.box(10,.5,4,PLANK,x,y+4,z-1,0,false);[-1,1].forEach(s=>B.box(.4,4,.4,BARK,x+s*4.6,y+2,z+.8));sign3('ギルド会館',x,y+6.5,z-2.6,0,g,6);
+    const L=new THREE.PointLight(0xffc070,1.4,18,2);L.position.set(x,y+3,z+2);g.add(L);for(let k=0;k<8;k++)B.add(new THREE.SphereGeometry(.35,6,4),LANT_M,x-7+k*2,y+3.6+Math.sin(k)*.2,z+1)}
+  // street things: rusty lights, a stop sign board, vending machines, bent lamp posts
+  for(let k=0;k<16;k++){const a=R(0,6.283),r=R(18,95),x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r;if(!free(x,z,1.5))continue;const y=Hg(x,z),kind=k%4;
+    if(kind===0){B.box(.3,5,.3,RUST,x,y+2.5,z,0,true);B.box(.6,1.8,.6,M(0x3a3a3a),x,y+5.4,z,0,false);[0xa83a2a,0xa8902a,0x3a8a4a].forEach((c,i)=>B.box(.4,.4,.1,M(c),x,y+6-i*.55,z+.32,0,false))}
+    else if(kind===1){B.box(1.2,2.2,.9,M([0xc83a3a,0x3a6ac8,0xe8e0d0][k%3]),x,y+1.1,z,R(0,3),true);B.box(.8,.5,.1,glowM(0xd0f0ff),x,y+1.6,z+.46,0,false)}
+    else if(kind===2){B.box(.25,7,.25,RUST,x,y+3.5,z,0,true);B.add(new THREE.BoxGeometry(.25,.25,2.6),RUST,x,y+7,z+1.1,.5,0)}
+    else{B.box(.2,2.8,.2,RUST,x,y+1.4,z,0,true);sign3(pick(['駅前','三番街','バス停']),x,y+3,z,R(0,3),g,1.6)}}
+  sign3('旧市街',cx+Math.sin(-.9)*110,Hg(cx+Math.sin(-.9)*110,cz+Math.cos(-.9)*110)+3,cz+Math.cos(-.9)*110,-.9,g,4);
+  // adventurers who made the old city their home
+  for(let i=0;i<14;i++){const a=R(0,6.283),r=R(6,30),x=cx+Math.sin(a)*r,z=cz+6+Math.cos(a)*r;if(!free(x,z,1)&&Math.hypot(x-cx,z-cz)>16||Math.abs(x-cx)<13.5&&z<cz-1.5&&z>cz-18)continue;
+    person(x,z,{kind:'adv',c:{top:pick([0x3a5a7a,0x7a3a3a,0x4a6a3a,0x6a5a8a,0xc8b890]),hat:pick([0x3a2a6a,0x6a4a2a])},hat:pick(['wizard','helmet','hood','band',null]),wpn:pick(['sword','staff','bow','axe','spear','great']),shield:rnd()<.3?pick([0xc83a2a,0x3a6ac8]):null,cape:rnd()<.4?pick([0xc83a2a,0x3a6ac8,0x3a9a5a]):null,scale:R(.6,1.4),hs:rnd()<.25?1.3:null,ears:rnd()<.15?pick(['cat','fox','bunny']):null})}
+  B.done(g);REGIONS.unshift(['Eski şehir',cx,cz,112]);
+  PLACES.push(['Eski şehir: lonca binası',cx,cz+18,0,.22],['Eski şehir: üst geçit',window.__hw[3][0],window.__hw[3][2],faceTo(window.__hw[3][0],window.__hw[3][2],window.__hw[6][0],window.__hw[6][2]),.05,window.__hw[3][1]])}
+
+{// 浮遊城: a castle of stacked floors floating high over the dragon mountains. rings of light carry you up floor by floor; the top floor holds the great door
+  const g=new THREE.Group();S.add(g);const B=Batch(),[cx,cz]=SC,AIR=new THREE.Color(0xc6def0),mats=new Map();
+  const MF=(hex,map,k=.2)=>{const key=hex+'|'+k+'|'+(map?map.uuid:'');if(!mats.has(key)){const c=new THREE.Color(hex).lerp(AIR,k);mats.set(key,new THREE.MeshPhongMaterial({color:c,map:map||null,flatShading:true,shininess:0,specular:0,fog:false}))}return mats.get(key)};
+  const GF=hex=>{const m=new THREE.MeshBasicMaterial({color:hex,fog:false});return m};
+  const FL=[0,1,2,3,4,5].map(i=>({r:58-i*7.5,y:SCY+i*22}));const Rk=MF(0x8a8478,rockT),Gr=[MF(0x6aa048),MF(0x5e9440),MF(0x7ab058),MF(0x8a9a8a),MF(0x5a8a6a),MF(0xb8b4a8,rockT)];
+  // the rock under it all, and each floor's slab
+  B.add(new THREE.ConeGeometry(FL[0].r,70,12),Rk,cx,SCY-38,cz,Math.PI);for(let k=0;k<14;k++){const a=k/14*6.283,r=R(20,50);B.add(new THREE.ConeGeometry(R(3,7),R(10,26),6),Rk,cx+Math.sin(a)*r,SCY-14-R(4,30),cz+Math.cos(a)*r,Math.PI)}
+  FL.forEach((f,i)=>{B.cyl(f.r,f.r*.94,5,Rk,cx,f.y-2.5,cz,24,false);B.cyl(f.r-.2,f.r-.2,.5,Gr[i],cx,f.y-.2,cz,24,false);surfDisc(cx,f.y,cz,f.r-.3);
+    for(let k=0;k<36;k++){const a=k/36*6.283,b=(k+1)/36*6.283,r=f.r-.7,x0=cx+Math.sin(a)*r,z0=cz+Math.cos(a)*r,x1=cx+Math.sin(b)*r,z1=cz+Math.cos(b)*r,l=Math.hypot(x1-x0,z1-z0),ry=Math.atan2(x1-x0,z1-z0);
+      B.add(new THREE.BoxGeometry(.8,1.2,l+.1),MF(0xd8d0c0,rockT),(x0+x1)/2,f.y+.6,(z0+z1)/2,0,ry);addCol((x0+x1)/2,(z0+z1)/2,.4,l/2+.1,ry,f.y-.5,f.y+1.4)}
+    if(i<5){const n=FL[i+1];for(let k=0;k<8;k++){const a=k/8*6.283+.2;B.cyl(1.3,1.5,n.y-5-f.y,MF(0xe8e0d0,rockT),cx+Math.sin(a)*(n.r-4),f.y+(n.y-5-f.y)/2,cz+Math.cos(a)*(n.r-4),8)}}
+    if(i<5)B.cyl(9,9.5,FL[i+1].y-f.y,MF(0xd8d0c0,stoneT),cx,f.y+(FL[i+1].y-f.y)/2,cz,16)});
+  const ring=(fi,a,d)=>[cx+Math.sin(a)*d,cz+Math.cos(a)*d,FL[fi].y];
+  // floor 1: the town of the first floor, its plaza and its bell
+  {const f=FL[0];for(let k=0;k<26;k++){const a=k/26*6.283+R(-.05,.05),d=R(24,50),[x,z,y]=ring(0,a,d);if(Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))<.35)continue;
+      hut(B,x,y,z,a+Math.PI,R(5,7),R(5,6),R(3.6,6),pick([MF(0xe8dcc0),MF(0xe8c8a0),MF(0xc8d8e8)]),pick([MF(0x3a5a8a,slateT),MF(0xa84a32),MF(0x4a6a4a)]))}
+    const[bx,bz,by]=ring(0,0,17);[-1,1].forEach(s=>B.box(.8,9,.8,MF(0x6a4a30,woodT),bx+s*3,by+4.5,bz));B.box(7.6,.8,1,MF(0x6a4a30,woodT),bx,by+9,bz,0,false);
+    B.add(new THREE.CylinderGeometry(1.3,2.4,3.6,12),MF(0xb08040,null,.1),bx,by+6.6,bz);B.add(new THREE.SphereGeometry(.5,6,4),MF(0x8a6030),bx,by+4.6,bz);sign3('鐘の広場',bx,by+2,bz+3,0,g,3.6);
+    const L=new THREE.PointLight(0xffd090,1.2,30,2);L.position.set(bx,by+6,bz+4);g.add(L)}
+  // floor 2: a lake with falls pouring off the edge
+  {const[x,z,y]=ring(1,1.2,28);const lk=put(new THREE.CircleGeometry(13,20),MF(0x4a8ac8,waterT,.1),x,y+.06,z);lk.rotation.x=-Math.PI/2;lk.castShadow=false;g.add(lk);
+    const fm=new THREE.MeshBasicMaterial({color:0xdff0ff,transparent:true,opacity:.6,depthWrite:false,fog:false});for(let k=0;k<3;k++){const a=1.2+(k-1)*.12,fx=cx+Math.sin(a)*(FL[1].r+.6),fz=cz+Math.cos(a)*(FL[1].r+.6);
+      const f=put(new THREE.PlaneGeometry(3,140),fm,fx,y-70,fz);f.rotation.y=a;f.castShadow=false;g.add(f)}
+    for(let k=0;k<30;k++){const a=R(0,6.283),d=R(14,46),[px,pz,py]=ring(1,a,d);if(Math.hypot(px-x,pz-z)<15)continue;B.cyl(.3,.4,3,MF(0x6a4a30),px,py+1.5,pz,5,false);B.add(new THREE.IcosahedronGeometry(R(1.6,2.6),0),pick([MF(0x4e8a3a),MF(0x6aa848)]),px,py+4,pz)}}
+  // floor 3: a windmill meadow and a shrine
+  for(let k=0;k<4;k++){const a=k*1.57+.4,[x,z,y]=ring(2,a,30);B.cyl(2,3,12,MF(0xe8dcc0),x,y+6,z,8);B.add(new THREE.ConeGeometry(3.2,4,8),MF(0xa84a32),x,y+14,z);
+    const bl=new THREE.Group();bl.position.set(x+Math.sin(a)*3.1,y+11,z+Math.cos(a)*3.1);bl.rotation.y=a;g.add(bl);bl.userData.dyn=1;for(let q=0;q<4;q++){const s=box(.8,9,.12,MF(0xf4ead8),0,0,0,bl);s.geometry=s.geometry.clone();s.geometry.translate(0,4.5,0);s.rotation.z=q*1.57;s.material=MF(0xf4ead8)}
+    anims.push(t=>bl.rotation.z=t*.8+k)}
+  // floor 4: a crowded little city
+  for(let k=0;k<22;k++){const a=R(0,6.283),d=R(13,31),[x,z,y]=ring(3,a,d),h=R(6,16);B.box(R(4,6),h,R(4,6),pick([MF(0xe8dcc0),MF(0xd8c8b0),MF(0xc8d0d8)]),x,y+h/2,z,a);B.add(new THREE.ConeGeometry(R(3.4,4.4),R(3,6),4),pick([MF(0x3a5a8a,slateT),MF(0xa84a32)]),x,y+h+2,z,0,a+.785)}
+  // floor 5: a garden of crystals
+  {const CR=[GF(0x7ff4ff),GF(0xb07aff),GF(0xffb0e0)];for(let k=0;k<26;k++){const a=R(0,6.283),d=R(11,25),[x,z,y]=ring(4,a,d);for(let q=0;q<3;q++)B.add(new THREE.OctahedronGeometry(1,0).scale(.5,R(1.5,4),.5),pick(CR),x+R(-1,1),y+1.5,z+R(-1,1),R(-.4,.4),0,R(-.4,.4))}
+    const L=new THREE.PointLight(0xb07aff,1.4,30,2);L.position.set(cx,FL[4].y+4,cz+18);g.add(L)}
+  // floor 6: the great door
+  {const f=FL[5],x=cx,z=cz+1,y=f.y;B.box(18,24,3,MF(0x8a8478,stoneT),x,y+12,z-1.2);B.add(new THREE.ConeGeometry(11,8,4),MF(0x3a5a8a,slateT),x,y+28,z-1.2,0,.785);
+    [-1,1].forEach(s=>{B.box(6.6,18,.6,MF(0x5a3a2a,woodT,.1),x+s*3.4,y+9,z+.6);for(let k=0;k<4;k++)B.box(6.6,.5,.7,MF(0xb08040,null,.1),x+s*3.4,y+2+k*5,z+.7);B.add(new THREE.TorusGeometry(.7,.15,4,10),MF(0xe8c060,null,.1),x+s*1.2,y+8,z+1.05)});
+    B.add(new THREE.TorusGeometry(4,.6,5,16,Math.PI),MF(0xb08040,null,.1),x,y+18,z+.3);[-1,1].forEach(s=>{B.cyl(.6,.8,8,MF(0x8a8478,stoneT),x+s*10,y+4,z+3,8);B.add(new THREE.SphereGeometry(.7,6,4),GF(0xff8040),x+s*10,y+8.6,z+3)});
+    sign3('ボスの間',x,y+21,z+.8,0,g,4.4);const L=new THREE.PointLight(0xff8040,1.6,24,2);L.position.set(x,y+6,z+6);g.add(L)}
+  // rings of light: up and down between the floors, and from the village
+  const RINGM=GF(0x9af0ff);const ringAt=(x,y,z,to,name)=>{const r=put(new THREE.TorusGeometry(1.8,.18,6,24),RINGM,x,y+.2,z);r.rotation.x=Math.PI/2;r.castShadow=false;g.add(r);
+    const d=put(new THREE.CircleGeometry(1.7,20),new THREE.MeshBasicMaterial({color:0x9af0ff,transparent:true,opacity:.35,depthWrite:false,fog:false}),x,y+.12,z);d.rotation.x=-Math.PI/2;d.castShadow=false;g.add(d);
+    DGATES.push({x,z,y,r:1.6,name,to});anims.push(t=>{d.material.opacity=.25+.15*Math.sin(t*3+x)})};
+  const arrive=(fi,a,d)=>{const[x,z,y]=ring(fi,a,d);return[`Gök kalesi ${fi+1}. kat`,x,z,faceTo(x,z,cx,cz),.12,y]};const ARR=FL.map((f,i)=>arrive(i,Math.PI+.5,Math.min(f.r-6,17)));ARR[0]=arrive(0,0,34);ARR[5]=arrive(5,0,18.5);ARR[5][4]=.3;
+  FL.forEach((f,i)=>{if(i<5){const[x,z,y]=ring(i,Math.PI,13.5);ringAt(x,y,z,ARR[i+1],`${i+2}. kat`)}const[x,z,y]=ring(i,Math.PI-.9,13.5);ringAt(x,y,z,i?ARR[i-1]:PLACES[0],i?`${i}. kat`:'Köy')});
+  {let p=null;for(const[x,z]of[[-24,40],[-14,44],[-28,24],[-8,36],[-20,52]]){if(OCC.free(x,z,2.5)){p=[x,z];break}}if(p){const y=Hg(p[0],p[1]);ringAt(p[0],y,p[1],ARR[0],'浮遊城');sign3('浮遊城へ',p[0],y+2.6,p[1]-2.4,0,S,2.6);OCC.add(p[0]-2,p[0]+2,p[1]-2,p[1]+2)}}
+  B.done(g);
+  REGIONS.unshift(['浮遊城 (Gök kalesi)',cx,cz,FL[0].r+2,SCY-2]);ARR.forEach(a=>PLACES.push(a))}
+
+
 /* ---------- light ---------- */
 const hemi=new THREE.HemisphereLight(0xcfe2ff,0x6a5a40,.55);S.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff0d0,.95);sun.position.set(18,30,26);sun.target.position.set(2,0,10);S.add(sun,sun.target);
@@ -2228,9 +2573,9 @@ trv.onchange=()=>{if(trv.value!=='')teleport(PLACES[+trv.value]);trv.value='';cv
 {const u=new URLSearchParams(location.search),q=u.get('at'),pn=u.get('p');if(q&&PLACES[+q])teleport(PLACES[+q]);if(pn){const p=PLACES.find(p=>p[0].toLowerCase().startsWith(pn.toLowerCase()));if(p)teleport(p)}const ps=u.get('pos');if(ps){const v=ps.split(',').map(Number);if(v.length>=3&&v.every(isFinite))teleport(['',v[0],v[1],v[2],v[3]??.05,v[4]])}}
 const hint=document.getElementById('hint');setTimeout(()=>{hint.style.opacity=0},9000);
 /* minimap */
-const mapC=document.getElementById('map'),mctx=mapC.getContext('2d'),MS=180,MR=300,mapBase=document.createElement('canvas');mapBase.width=mapBase.height=MS;
+const mapC=document.getElementById('map'),mctx=mapC.getContext('2d'),MS=180,MR=520,mapBase=document.createElement('canvas');mapBase.width=mapBase.height=MS;
 {const g=mapBase.getContext('2d'),img=g.createImageData(MS,MS);for(let py=0;py<MS;py++)for(let px=0;px<MS;px++){const wx=VX-MR+(px+.5)/MS*2*MR,wz=VZ-MR+(py+.5)/MS*2*MR,h=H(wx,wz);
-    const dD=Math.hypot(wx-235,wz-45),dS=Math.hypot(wx+205,wz-205);let c=dD<76?[226,200,138]:dS<66?[80,96,60]:h<WATER_Y+.15?[70,130,180]:h>36?[236,240,244]:h>20?[130,130,118]:h<WATER_Y+.9?[200,180,138]:[86+h*2,140-h,62];const i=(py*MS+px)*4;img.data.set([c[0],c[1],c[2],255],i)}
+    const dD=Math.hypot(wx-235,wz-45),dS=Math.hypot(wx+205,wz-205),rc=REGCOL(wx,wz,h);let c=rc!=null?[rc>>16&255,rc>>8&255,rc&255]:dD<76?[226,200,138]:dS<66?[80,96,60]:h<WATER_Y+.15?[70,130,180]:h>36?[236,240,244]:h>20?[130,130,118]:h<WATER_Y+.9?[200,180,138]:[86+h*2,140-h,62];const i=(py*MS+px)*4;img.data.set([c[0],c[1],c[2],255],i)}
   g.putImageData(img,0,0);const W2=(x,z)=>[(x-VX+MR)/(2*MR)*MS,(z-VZ+MR)/(2*MR)*MS];
   g.strokeStyle='#8a6a40';g.lineWidth=1.5;ROADS.forEach(r=>{g.beginPath();r.forEach(([x,z],i)=>{const[a,b]=W2(x,z);i?g.lineTo(a,b):g.moveTo(a,b)});g.stroke()});
   g.fillStyle='#e8c070';let[a,b]=W2(VX,VZ);g.fillRect(a-3,b-3,6,6);g.fillStyle='#e8e4dc';[a,b]=W2(73.4,12);g.fillRect(a-3,b-4,6,8);[a,b]=W2(GP[0],GP[1]);g.fillStyle='#7ff4ff';g.fillRect(a-2,b-2,4,4)}
@@ -2343,15 +2688,15 @@ function tick(){const dt=Math.min(clock.getDelta(),.05),t=reduce?1:clock.elapsed
   if(fw||st)goal=null;else if(goal){const dx=goal[0]-Pl.x,dz=goal[1]-Pl.z,d=Math.hypot(dx,dz);if(d<.8){goal=null}else{const ty=Math.atan2(-dx,-dz);let da=ty-yawT;da=Math.atan2(Math.sin(da),Math.cos(da));yawT+=da*Math.min(1,dt*4);fw=Math.max(.2,Math.cos(da));run=d>35}}
   goalRing.material.opacity=goal?.6+.3*Math.sin(t*6):Math.max(0,goalRing.material.opacity-dt*2);
   if(fw||st){const sp=run?26:9,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);const foot0=Pl.y-1.8,wasIn=indoorAt(Pl.x,Pl.z,foot0),ox=Pl.x,oz=Pl.z;
-    Pl.x=clamp(Pl.x+(fx*fw+rx*st)*sp*dt,-300,300);Pl.z=clamp(Pl.z+(fz*fw+rz*st)*sp*dt,-300,318);
+    Pl.x=clamp(Pl.x+(fx*fw+rx*st)*sp*dt,GX0+4,GX0+WORLD-4);Pl.z=clamp(Pl.z+(fz*fw+rz*st)*sp*dt,GZ0+4,GZ0+WORLD-4);
     const ok=(x,z)=>{const zz=indoorAt(x,z,foot0);if(wasIn&&!zz&&z<-2.4)return false;if(zz&&zz.f(x,z,foot0)>foot0+.9)return false;return true};
     if(!ok(Pl.x,Pl.z)){const nx=Pl.x,nz=Pl.z;if(ok(ox,nz))Pl.x=ox;else if(ok(nx,oz))Pl.z=oz;else{Pl.x=ox;Pl.z=oz}}
     collide(foot0);if(!ok(Pl.x,Pl.z)){Pl.x=ox;Pl.z=oz}
     if(goal){stuck=Math.hypot(Pl.x-ox,Pl.z-oz)<sp*dt*.25?stuck+dt:0;if(stuck>.6){goal=null;stuck=0}}
     bob+=dt*sp*1.3;hint.style.opacity=0}
   const ind=indoorAt(Pl.x,Pl.z,Pl.y-1.8);inK+=((ind?1:0)-inK)*Math.min(1,dt*3);
-  sun.intensity=SKY.sun*(1-.85*inK);hemi.intensity=SKY.hemi*(1-.65*inK);S.fog.color.copy(SKY.fog).lerp(fogIn,inK);S.fog.near=SKY.near;S.fog.far=SKY.far;
-  {let foot=Pl.y-1.8,sup=ind?ind.f(Pl.x,Pl.z,foot):Math.max(Hg(Pl.x,Pl.z),WATER_Y-.4);for(const f of SURF){const h=f(Pl.x,Pl.z);if(h!=null&&h<=foot+1&&h>sup)sup=h}
+  sun.intensity=SKY.sun*(1-.85*inK);hemi.intensity=SKY.hemi*(1-.65*inK);S.fog.color.copy(SKY.fog).lerp(fogIn,inK);S.fog.near=SKY.near;S.fog.far=SKY.far;FOGHOOK();
+  {let foot=Pl.y-1.8,sup=ind?ind.f(Pl.x,Pl.z,foot):inAbyss(Pl.x,Pl.z)?ABY:Math.max(Hg(Pl.x,Pl.z),WATER_Y-.4);for(const f of SURF){const h=f(Pl.x,Pl.z);if(h!=null&&h<=foot+1&&h>sup)sup=h}
     if(foot>sup+.05){vy-=30*dt;foot=Math.max(sup,foot+vy*dt);if(foot===sup)vy=0}else{foot=sup>foot&&sup-foot<1.2?sup:foot+(sup-foot)*Math.min(1,dt*12);vy=0}Pl.y=foot+1.8}
   cam.position.set(Pl.x,Pl.y+((fw||st)?Math.sin(bob)*.05:0),Pl.z);look.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)).add(cam.position);cam.lookAt(look);
   sky.position.copy(cam.position);
@@ -2396,7 +2741,7 @@ function tick(){const dt=Math.min(clock.getDelta(),.05),t=reduce?1:clock.elapsed
   if(lightTick++%20===0)cullLights();
   post.uniforms.glare.value=STYLE?.3*dayK*(1-inK)*(1-rainK)*(1-.6*fogK):0;
   if(toastT>0){toastT-=dt;if(toastT<=0)toastEl.style.opacity=0}
-  if(dgCool>0)dgCool-=dt;else for(const g of DGATES){if(Math.hypot(Pl.x-g.x,Pl.z-g.z)<g.r&&Math.abs(Pl.y-1.8-g.y)<2.5){const p=PLACES.find(q=>q[0]==='Yeraltı zindanı');if(p){teleport(p);toastMsg(g.name+' → 地下迷宮');dgCool=2.5;break}}}
+  if(dgCool>0)dgCool-=dt;else for(const g of DGATES){if(Math.hypot(Pl.x-g.x,Pl.z-g.z)<g.r&&Math.abs(Pl.y-1.8-g.y)<2.5){const p=g.to||PLACES.find(q=>q[0]==='Yeraltı zindanı');if(p){teleport(p);toastMsg(g.to?'→ '+g.name:g.name+' → 地下迷宮');dgCool=2.5;break}}}
   ren.setRenderTarget(rt);ren.render(S,cam);ren.setRenderTarget(null);ren.render(pS,pC);
   requestAnimationFrame(tick)}
 /* ---------- solid things: colliders built once from the scene, plus trees ---------- */
